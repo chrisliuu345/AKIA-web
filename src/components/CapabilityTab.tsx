@@ -1,0 +1,300 @@
+import React, { useEffect, useState } from 'react';
+import { CheckCircle2, Play } from 'lucide-react';
+import { analyzeNormalCapability, type CapabilityResult } from '../analysis/capability';
+import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
+import { CapabilityHistogramCanvas } from './CanvasCharts';
+
+interface CapabilityTabProps {
+  table: DataTable;
+  lang: 'zh' | 'en';
+  onResult: (res: CapabilityResult, column: string) => void;
+}
+
+export const CapabilityTab: React.FC<CapabilityTabProps> = ({ table, lang, onResult }) => {
+  const defaultCol = table.numericColumns[0] ?? table.columns[0] ?? '';
+  const [column, setColumn] = useState<string>(defaultCol);
+  const [uslText, setUslText] = useState<string>('10.4');
+  const [lslText, setLslText] = useState<string>('9.6');
+  const [targetText, setTargetText] = useState<string>('10.0');
+  const [subgroupSize, setSubgroupSize] = useState<number>(5);
+  const [result, setResult] = useState<CapabilityResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const nextCol = table.numericColumns.includes(column)
+      ? column
+      : (table.numericColumns[0] ?? table.columns[0] ?? '');
+    setColumn(nextCol);
+  }, [table]);
+
+  const runAnalysis = (targetCol = column) => {
+    try {
+      setError(null);
+      const values = extractNumericSeries(table, targetCol);
+      const usl = uslText.trim() !== '' && Number.isFinite(Number(uslText)) ? Number(uslText) : null;
+      const lsl = lslText.trim() !== '' && Number.isFinite(Number(lslText)) ? Number(lslText) : null;
+      const target = targetText.trim() !== '' && Number.isFinite(Number(targetText)) ? Number(targetText) : null;
+      const res = analyzeNormalCapability(values, usl, lsl, target, subgroupSize);
+      setResult(res);
+      onResult(res, targetCol);
+    } catch (err: any) {
+      setResult(null);
+      setError(err?.message ?? '过程能力分析失败');
+    }
+  };
+
+  useEffect(() => {
+    if (column) runAnalysis(column);
+  }, [table, column]);
+
+  const gradeColor = (grade: string) => {
+    if (grade === 'A+' || grade === 'A') return 'text-[#3E9B68] border-[#3E9B68]/40 bg-[#3E9B68]/10';
+    if (grade === 'B') return 'text-[#8EABEA] border-[#4F73DC]/40 bg-[#4F73DC]/10';
+    if (grade === 'C') return 'text-[#C4922A] border-[#C4922A]/40 bg-[#C4922A]/10';
+    return 'text-[#E00000] border-[#E00000]/40 bg-[#E00000]/10';
+  };
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden lg:flex-row">
+      {/* Left Config */}
+      <div className="w-full shrink-0 overflow-y-auto border-b border-[#2A2A2A] bg-[#181818] p-4 lg:w-[270px] lg:border-r lg:border-b-0">
+        <h2 className="text-sm font-medium text-[#EDEDED]">
+          {lang === 'zh' ? '过程能力分析' : 'Process Capability'}
+        </h2>
+        <p className="mt-0.5 text-xs text-[#737373]">Cp / Cpk / Pp / Ppk / Cpm · PPM</p>
+
+        <div className="mt-4 space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs text-[#A3A3A3]">
+              {lang === 'zh' ? '测量列' : 'Measurement Column'}
+            </label>
+            <select
+              value={column}
+              onChange={(e) => setColumn(e.target.value)}
+              className="w-full rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1.5 text-xs text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+            >
+              {table.numericColumns.map((col) => (
+                <option key={col} value={col}>
+                  {col}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-xs text-[#A3A3A3]">USL</label>
+              <input
+                type="text"
+                value={uslText}
+                onChange={(e) => setUslText(e.target.value)}
+                className="w-full rounded-lg border border-[#333333] bg-[#101010] px-2.5 py-1.5 text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-[#A3A3A3]">LSL</label>
+              <input
+                type="text"
+                value={lslText}
+                onChange={(e) => setLslText(e.target.value)}
+                className="w-full rounded-lg border border-[#333333] bg-[#101010] px-2.5 py-1.5 text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block text-xs text-[#A3A3A3]">
+                {lang === 'zh' ? '目标值 T' : 'Target T'}
+              </label>
+              <input
+                type="text"
+                value={targetText}
+                onChange={(e) => setTargetText(e.target.value)}
+                className="w-full rounded-lg border border-[#333333] bg-[#101010] px-2.5 py-1.5 text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-[#A3A3A3]">
+                {lang === 'zh' ? '子组大小' : 'Subgroup'}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={25}
+                value={subgroupSize}
+                onChange={(e) => setSubgroupSize(Math.max(1, Math.min(25, Number(e.target.value) || 5)))}
+                className="w-full rounded-lg border border-[#333333] bg-[#101010] px-2.5 py-1.5 text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <button
+            onClick={() => runAnalysis()}
+            className="flex w-full items-center justify-center gap-2 rounded-[9px] bg-[#E8E8E8] px-4 py-2.5 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F4F4F4]"
+          >
+            <Play className="h-3.5 w-3.5" />
+            <span>{lang === 'zh' ? '运行分析' : 'Run Analysis'}</span>
+          </button>
+        </div>
+
+        {result && (
+          <div className="mt-5 rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3 text-xs">
+            <div className="mb-2 font-medium text-[#A3A3A3]">
+              {lang === 'zh' ? '基础统计量' : 'Descriptive Stats'}
+            </div>
+            <div className="space-y-1.5 tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-[#737373]">N</span>
+                <span>{result.sampleSize}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#737373]">{lang === 'zh' ? '均值 μ' : 'Mean μ'}</span>
+                <span>{result.mean.toFixed(5)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#737373]">σ (Overall)</span>
+                <span className="text-[#8EABEA]">{result.stdOverall.toFixed(5)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#737373]">σ (Within)</span>
+                <span className="text-[#3E9B68]">{result.stdWithin.toFixed(5)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#737373]">Min / Max</span>
+                <span>
+                  {result.min.toFixed(3)} / {result.max.toFixed(3)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Right Results */}
+      <div className="flex-1 overflow-y-auto p-5">
+        {error && (
+          <div className="mb-4 rounded-lg border border-[#E00000]/40 bg-[#E00000]/10 px-4 py-3 text-xs text-[#FF8080]">
+            {error}
+          </div>
+        )}
+
+        {result && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-medium text-[#EDEDED]">
+                  {lang === 'zh' ? '正态过程能力报告' : 'Normal Capability Report'} · {column}
+                </h3>
+                <div className="text-xs text-[#737373]">
+                  USL {result.usl ?? '—'} · LSL {result.lsl ?? '—'} · Target {result.target ?? '—'}
+                </div>
+              </div>
+              <div className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${gradeColor(result.grade)}`}>
+                {lang === 'zh'
+                  ? `能力等级 ${result.grade} (${result.gradeLabelZh})`
+                  : `Grade ${result.grade} (${result.gradeLabelEn})`}
+              </div>
+            </div>
+
+            {/* Capability Index Cards */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              {[
+                { label: 'Cp', val: result.cp?.toFixed(3) ?? '—', accent: false },
+                { label: 'Cpk', val: result.cpk?.toFixed(3) ?? '—', accent: true },
+                { label: 'Pp', val: result.pp?.toFixed(3) ?? '—', accent: false },
+                { label: 'Ppk', val: result.ppk?.toFixed(3) ?? '—', accent: false },
+                { label: 'Cpm', val: result.cpm?.toFixed(3) ?? '—', accent: false },
+                {
+                  label: lang === 'zh' ? 'σ 水平' : 'Sigma Level',
+                  val: result.sigmaLevel !== null ? `${result.sigmaLevel.toFixed(2)}σ` : '—',
+                  accent: false,
+                },
+              ].map((card) => (
+                <div key={card.label} className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">
+                  <div className="text-[11px] text-[#737373]">{card.label}</div>
+                  <div
+                    className={`mt-1 text-lg font-semibold tabular-nums ${
+                      card.accent ? 'text-[#8EABEA]' : 'text-[#EDEDED]'
+                    }`}
+                  >
+                    {card.val}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Histogram + Normal Fit */}
+            <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#EDEDED]">
+                  {lang === 'zh' ? '数据分布直方图与正态拟合曲线' : 'Distribution Histogram & Normal Fit'}
+                </span>
+                <div className="flex items-center gap-3 text-[11px] text-[#A3A3A3]">
+                  <span className="flex items-center gap-1">
+                    <span className="inline-block h-0.5 w-3 bg-[#8EABEA]" /> Overall
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="inline-block h-0.5 w-3 border-t border-dashed border-[#3E9B68]" /> Within
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="inline-block h-0.5 w-3 border-t border-dashed border-[#E00000]" /> USL/LSL
+                  </span>
+                </div>
+              </div>
+              <CapabilityHistogramCanvas result={result} height={290} />
+            </div>
+
+            {/* PPM & Normality bottom row */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-xs">
+                <h4 className="mb-3 font-medium text-[#EDEDED]">
+                  {lang === 'zh' ? '预期不良率 (PPM) 与良率' : 'Expected Defect Rate (PPM) & Yield'}
+                </h4>
+                <div className="grid grid-cols-2 gap-y-2 tabular-nums">
+                  <span className="text-[#737373]">PPM &gt; USL</span>
+                  <span className="text-right text-[#EDEDED]">{result.ppmUsl.toFixed(1)}</span>
+                  <span className="text-[#737373]">PPM &lt; LSL</span>
+                  <span className="text-right text-[#EDEDED]">{result.ppmLsl.toFixed(1)}</span>
+                  <span className="text-[#737373]">{lang === 'zh' ? '总计 PPM (整体)' : 'Total PPM (Overall)'}</span>
+                  <span className="text-right font-semibold text-[#C4922A]">{result.ppmTotal.toFixed(1)}</span>
+                  <span className="text-[#737373]">{lang === 'zh' ? '预期良率 (组内)' : 'Expected Yield (Within)'}</span>
+                  <span className="text-right text-[#3E9B68]">{result.expectedYieldWithin.toFixed(2)}%</span>
+                  <span className="text-[#737373]">{lang === 'zh' ? '预期良率 (整体)' : 'Expected Yield (Overall)'}</span>
+                  <span className="text-right text-[#3E9B68]">{result.expectedYieldOverall.toFixed(2)}%</span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-xs">
+                <h4 className="mb-3 font-medium text-[#EDEDED]">
+                  {lang === 'zh' ? '正态性检验 (Jarque-Bera)' : 'Normality Check (Jarque-Bera)'}
+                </h4>
+                <div className="grid grid-cols-2 gap-y-2 tabular-nums">
+                  <span className="text-[#737373]">{lang === 'zh' ? '偏度 (Skewness)' : 'Skewness'}</span>
+                  <span className="text-right text-[#EDEDED]">{result.normality.skewness.toFixed(4)}</span>
+                  <span className="text-[#737373]">{lang === 'zh' ? '超额峰度 (Kurtosis)' : 'Excess Kurtosis'}</span>
+                  <span className="text-right text-[#EDEDED]">{result.normality.kurtosis.toFixed(4)}</span>
+                  <span className="text-[#737373]">JB Statistic</span>
+                  <span className="text-right text-[#EDEDED]">{result.normality.jbStat.toFixed(4)}</span>
+                  <span className="text-[#737373]">p-value</span>
+                  <span className="text-right text-[#EDEDED]">{result.normality.pValue.toFixed(4)}</span>
+                  <span className="text-[#737373]">{lang === 'zh' ? '正态判定 (α=0.05)' : 'Conclusion (α=0.05)'}</span>
+                  <span
+                    className={`flex items-center justify-end gap-1 font-medium ${
+                      result.normality.isNormal ? 'text-[#3E9B68]' : 'text-[#C4922A]'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {result.normality.isNormal
+                      ? lang === 'zh' ? '服从正态分布' : 'Normal'
+                      : lang === 'zh' ? '偏离正态' : 'Non-normal'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

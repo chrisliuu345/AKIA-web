@@ -1,0 +1,56 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+user_config.json
+test_report.*
+_tmp_test_report.xlsx
+test_quality.db
+test_session.json
+fishbone_test.png
+build/
+dist/
+# 本地发布产物（不打入仓库）
+4.0.0release/
+4.1.0release/
+# 旧版 Word 指南（当前指南为 config/help/guide.html）
+/使用指南.doc
+/使用指南.docx
+*.spec
+*.exe
+.DS_Store
+HANDOVER.md
+.github/agents/
+TEMP/dev_private_key.pem
+TEMP/*.pem
+.integrity_baseline.json
+TEMP/
+
+# 运行期数据（程序生成，不入库）
+data/
+# 报告/对话导出默认文件名
+analysis_report.pdf
+analysis_report.md
+chat_history.md
+
+# 本地环境与凭据（禁止入库：密钥/令牌请勿写入仓库任何文件）
+.venv/
+.env
+.env.*
+!.env.example
+*.token
+*.secret
+secrets/
+*.pem
+!.github/workflows/*.pem
+
+# 覆盖率与测试产物
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+tests/output/
+
+# 发布检查与基准历史（本地生成）
+tools/perf_history.json
+TEMP/release_payload_draft.json

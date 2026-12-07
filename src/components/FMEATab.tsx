@@ -1,0 +1,365 @@
+import React, { useState } from 'react';
+import { ArrowRight, ArrowUpDown, Plus, Trash2 } from 'lucide-react';
+import {
+  calcRpn,
+  createDefaultFmea,
+  generateControlPlanRows,
+  getFmeaStats,
+  getRiskLevel,
+  type ControlPlanRow,
+  type FMEAItem,
+} from '../analysis/fmea';
+import { RPN_HIGH } from '../analysis/constants';
+
+interface FMEATabProps {
+  modeView: 'fmea' | 'control_plan';
+  items: FMEAItem[];
+  onChangeItems: (items: FMEAItem[]) => void;
+  controlPlan: ControlPlanRow[];
+  onGenerateControlPlan: (rows: ControlPlanRow[]) => void;
+  lang: 'zh' | 'en';
+}
+
+export const FMEATab: React.FC<FMEATabProps> = ({
+  modeView,
+  items,
+  onChangeItems,
+  controlPlan,
+  onGenerateControlPlan,
+  lang,
+}) => {
+  const [fmeaType, setFmeaType] = useState<'pfmea' | 'dfmea'>('pfmea');
+  const [rpnThreshold, setRpnThreshold] = useState<number>(RPN_HIGH);
+
+  const stats = getFmeaStats(items);
+
+  const updateItem = (id: string, patch: Partial<FMEAItem>) => {
+    onChangeItems(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  };
+
+  const addItem = () => {
+    onChangeItems([
+      ...items,
+      {
+        id: `fmea-${Date.now()}`,
+        function: '新工序/功能',
+        failureMode: '失效模式',
+        effect: '影响后果',
+        severity: 6,
+        cause: '潜在原因',
+        occurrence: 4,
+        control: '现行控制',
+        detection: 5,
+        recommendedAction: '改进措施',
+        responsible: '负责人',
+        actionStatus: '未开始',
+      },
+    ]);
+  };
+
+  const sortByRpn = () => {
+    onChangeItems([...items].sort((a, b) => calcRpn(b) - calcRpn(a)));
+  };
+
+  const switchPreset = (type: 'pfmea' | 'dfmea') => {
+    setFmeaType(type);
+    onChangeItems(createDefaultFmea(type));
+  };
+
+  const handleGenerateCP = () => {
+    const rows = generateControlPlanRows(items, rpnThreshold);
+    onGenerateControlPlan(rows);
+  };
+
+  if (modeView === 'control_plan') {
+    return (
+      <div className="h-full overflow-y-auto p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-medium text-[#EDEDED]">
+              {lang === 'zh' ? '控制计划 (Control Plan)' : 'Control Plan'}
+            </h2>
+            <p className="text-xs text-[#737373]">
+              {lang === 'zh'
+                ? 'FMEA → 控制计划自动联动：按严重度 S 自动映射抽样频率与反应计划'
+                : 'Auto-linked from high-risk FMEA rows (FMEA → CP chain)'}
+            </p>
+          </div>
+          <button
+            onClick={handleGenerateCP}
+            className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+          >
+            <span>{lang === 'zh' ? `从 FMEA 重新同步 (RPN ≥ ${rpnThreshold})` : `Sync from FMEA (RPN ≥ ${rpnThreshold})`}</span>
+          </button>
+        </div>
+
+        {controlPlan.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#333333] bg-[#1C1C1C] p-10 text-center text-xs text-[#737373]">
+            {lang === 'zh'
+              ? '尚无控制计划条目，请点击上方按钮从 FMEA 高风险条目自动生成。'
+              : 'No Control Plan rows yet. Click Sync from FMEA to generate from high-RPN items.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-[#333333] bg-[#101010]">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#333333] bg-[#222222] text-[#A3A3A3]">
+                <tr>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '工序号' : 'OP'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '工序名称' : 'Process'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '控制特性' : 'Characteristic'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '样本量' : 'Sample'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '抽样频率' : 'Frequency'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '控制方法' : 'Control Method'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '反应计划' : 'Reaction Plan'}</th>
+                  <th className="px-3 py-2.5">RPN</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#222222] tabular-nums">
+                {controlPlan.map((row) => (
+                  <tr key={row.opNo} className="hover:bg-[#1C1C1C]">
+                    <td className="px-3 py-2 font-mono text-[#8EABEA]">{row.opNo}</td>
+                    <td className="px-3 py-2 font-medium text-[#EDEDED]">{row.processName}</td>
+                    <td className="px-3 py-2 text-[#EDEDED]">{row.characteristic}</td>
+                    <td className="px-3 py-2 text-[#A3A3A3]">{row.sampleSize}</td>
+                    <td className="px-3 py-2 text-[#A3A3A3]">{row.frequency}</td>
+                    <td className="px-3 py-2 text-[#D4D4D4]">{row.controlMethod}</td>
+                    <td className="px-3 py-2 text-[#C4922A]">{row.reactionPlan}</td>
+                    <td className="px-3 py-2 font-semibold text-[#E00000]">{row.sourceRpn}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full overflow-y-auto p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-medium text-[#EDEDED]">
+            {lang === 'zh' ? 'FMEA 失效模式与影响分析' : 'FMEA Risk Analysis'}
+          </h2>
+          <p className="text-xs text-[#737373]">
+            RPN = S × O × D · {lang === 'zh' ? '高风险 ≥ 100 · 中风险 ≥ 50 · 低风险 < 50' : 'High ≥ 100 · Medium ≥ 50 · Low < 50'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-[#333333] bg-[#1C1C1C] p-0.5 text-xs">
+            <button
+              onClick={() => switchPreset('pfmea')}
+              className={`rounded-md px-2.5 py-1 ${
+                fmeaType === 'pfmea' ? 'bg-[#2A2A2A] text-[#EDEDED]' : 'text-[#A3A3A3]'
+              }`}
+            >
+              PFMEA
+            </button>
+            <button
+              onClick={() => switchPreset('dfmea')}
+              className={`rounded-md px-2.5 py-1 ${
+                fmeaType === 'dfmea' ? 'bg-[#2A2A2A] text-[#EDEDED]' : 'text-[#A3A3A3]'
+              }`}
+            >
+              DFMEA
+            </button>
+          </div>
+          <button
+            onClick={sortByRpn}
+            className="flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+          >
+            <ArrowUpDown className="h-3.5 w-3.5" />
+            {lang === 'zh' ? '按 RPN 排序' : 'Sort RPN'}
+          </button>
+          <button
+            onClick={addItem}
+            className="flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {lang === 'zh' ? '添加条目' : 'Add Item'}
+          </button>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={rpnThreshold}
+              onChange={(e) => setRpnThreshold(Math.max(1, Number(e.target.value) || 100))}
+              className="w-16 rounded-lg border border-[#333333] bg-[#101010] px-2 py-1.5 text-xs text-[#EDEDED] tabular-nums"
+              title="RPN threshold"
+            />
+            <button
+              onClick={handleGenerateCP}
+              className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            >
+              <span>{lang === 'zh' ? '生成控制计划' : 'Generate CP'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Stats Strip */}
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">
+          <div className="text-[11px] text-[#737373]">{lang === 'zh' ? '条目总数' : 'Total Items'}</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{stats.total}</div>
+        </div>
+        <div className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">
+          <div className="text-[11px] text-[#737373]">{lang === 'zh' ? '高风险 (≥100)' : 'High Risk'}</div>
+          <div className="mt-1 text-lg font-semibold text-[#E00000] tabular-nums">{stats.high}</div>
+        </div>
+        <div className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">
+          <div className="text-[11px] text-[#737373]">{lang === 'zh' ? '中风险 (50~99)' : 'Medium Risk'}</div>
+          <div className="mt-1 text-lg font-semibold text-[#C4922A] tabular-nums">{stats.medium}</div>
+        </div>
+        <div className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">
+          <div className="text-[11px] text-[#737373]">{lang === 'zh' ? '低风险 (<50)' : 'Low Risk'}</div>
+          <div className="mt-1 text-lg font-semibold text-[#3E9B68] tabular-nums">{stats.low}</div>
+        </div>
+        <div className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">
+          <div className="text-[11px] text-[#737373]">{lang === 'zh' ? '最高 RPN' : 'Max RPN'}</div>
+          <div className="mt-1 text-lg font-semibold text-[#8EABEA] tabular-nums">{stats.maxRpn}</div>
+        </div>
+      </div>
+
+      {/* Editable FMEA Table */}
+      <div className="overflow-x-auto rounded-xl border border-[#333333] bg-[#101010]">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-[#333333] bg-[#222222] text-[#A3A3A3]">
+            <tr>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '功能/工序' : 'Function'}</th>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '失效模式' : 'Failure Mode'}</th>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '失效后果' : 'Effect'}</th>
+              <th className="px-2 py-2 text-center">S</th>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '失效原因' : 'Cause'}</th>
+              <th className="px-2 py-2 text-center">O</th>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '现行控制' : 'Control'}</th>
+              <th className="px-2 py-2 text-center">D</th>
+              <th className="px-2.5 py-2 text-center">RPN</th>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '建议措施' : 'Action'}</th>
+              <th className="px-2.5 py-2">{lang === 'zh' ? '责任人' : 'Owner'}</th>
+              <th className="w-9 px-2 py-2" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#222222] tabular-nums">
+            {items.map((it) => {
+              const rpn = calcRpn(it);
+              const lvl = getRiskLevel(rpn);
+              const badgeCls =
+                lvl === 'high'
+                  ? 'bg-[#E00000]/20 text-[#FF6B6B] border-[#E00000]/40'
+                  : lvl === 'medium'
+                    ? 'bg-[#C4922A]/20 text-[#F0C05A] border-[#C4922A]/40'
+                    : 'bg-[#3E9B68]/20 text-[#68D391] border-[#3E9B68]/40';
+              return (
+                <tr key={it.id} className="hover:bg-[#1A1A1A]">
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.function}
+                      onChange={(e) => updateItem(it.id, { function: e.target.value })}
+                      className="w-24 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#EDEDED] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.failureMode}
+                      onChange={(e) => updateItem(it.id, { failureMode: e.target.value })}
+                      className="w-24 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#EDEDED] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.effect}
+                      onChange={(e) => updateItem(it.id, { effect: e.target.value })}
+                      className="w-24 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#A3A3A3] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-1.5 py-1.5 text-center">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={it.severity}
+                      onChange={(e) =>
+                        updateItem(it.id, { severity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })
+                      }
+                      className="w-11 rounded border border-[#2A2A2A] bg-[#141414] px-1 py-0.5 text-center text-[#EDEDED]"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.cause}
+                      onChange={(e) => updateItem(it.id, { cause: e.target.value })}
+                      className="w-24 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#A3A3A3] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-1.5 py-1.5 text-center">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={it.occurrence}
+                      onChange={(e) =>
+                        updateItem(it.id, { occurrence: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })
+                      }
+                      className="w-11 rounded border border-[#2A2A2A] bg-[#141414] px-1 py-0.5 text-center text-[#EDEDED]"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.control}
+                      onChange={(e) => updateItem(it.id, { control: e.target.value })}
+                      className="w-20 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#A3A3A3] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-1.5 py-1.5 text-center">
+                    <input
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={it.detection}
+                      onChange={(e) =>
+                        updateItem(it.id, { detection: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })
+                      }
+                      className="w-11 rounded border border-[#2A2A2A] bg-[#141414] px-1 py-0.5 text-center text-[#EDEDED]"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5 text-center">
+                    <span className={`inline-block min-w-[42px] rounded border px-1.5 py-0.5 font-semibold ${badgeCls}`}>
+                      {rpn}
+                    </span>
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.recommendedAction}
+                      onChange={(e) => updateItem(it.id, { recommendedAction: e.target.value })}
+                      className="w-32 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#EDEDED] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <input
+                      value={it.responsible}
+                      onChange={(e) => updateItem(it.id, { responsible: e.target.value })}
+                      className="w-16 rounded border border-transparent bg-transparent px-1 py-0.5 text-[#A3A3A3] focus:border-[#4F73DC] focus:bg-[#141414] focus:outline-none"
+                    />
+                  </td>
+                  <td className="px-1.5 py-1.5 text-center">
+                    <button
+                      onClick={() => onChangeItems(items.filter((x) => x.id !== it.id))}
+                      className="rounded p-1 text-[#737373] hover:bg-[#2A2A2A] hover:text-[#E00000]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

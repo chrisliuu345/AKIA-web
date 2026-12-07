@@ -1,0 +1,248 @@
+import React from 'react';
+import { ArrowUpRight, Download, Sparkles } from 'lucide-react';
+import type { CapabilityResult } from '../analysis/capability';
+import type { FMEAItem } from '../analysis/fmea';
+import { getFmeaStats } from '../analysis/fmea';
+import type { LineBalanceResult, OEEResult } from '../analysis/ie';
+import type { SPCResult } from '../analysis/spc';
+import type { DataTable } from '../lib/dataLoader';
+import type { TabKey } from './Sidebar';
+
+interface DashboardTabProps {
+  table: DataTable;
+  spcResult: SPCResult | null;
+  capResult: CapabilityResult | null;
+  oeeResult: OEEResult | null;
+  lbResult: LineBalanceResult | null;
+  fmeaItems: FMEAItem[];
+  onNavigate: (tab: TabKey) => void;
+  lang: 'zh' | 'en';
+}
+
+export const DashboardTab: React.FC<DashboardTabProps> = ({
+  table,
+  spcResult,
+  capResult,
+  oeeResult,
+  lbResult,
+  fmeaItems,
+  onNavigate,
+  lang,
+}) => {
+  const fmeaStats = getFmeaStats(fmeaItems);
+
+  const exportFullReport = () => {
+    const payload = {
+      app: 'AKIA Web v4.7.0',
+      generatedAt: new Date().toISOString(),
+      dataset: table.name,
+      spc: spcResult,
+      capability: capResult,
+      oee: oeeResult,
+      lineBalance: lbResult,
+      fmeaSummary: fmeaStats,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `akia_summary_report_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Automatic smart diagnostic findings
+  const findings: { level: 'ok' | 'warn' | 'bad'; title: string; detail: string; target: TabKey }[] = [];
+  if (spcResult) {
+    findings.push({
+      level: spcResult.summary.inControl ? 'ok' : 'bad',
+      title: spcResult.summary.inControl
+        ? lang === 'zh' ? 'SPC 统计受控' : 'SPC In Control'
+        : lang === 'zh'
+          ? `SPC 检测到 ${spcResult.summary.totalViolations} 处 Nelson 判异`
+          : `SPC detected ${spcResult.summary.totalViolations} Nelson violations`,
+      detail: `Chart: ${spcResult.chartType} · CL = ${spcResult.summary.centerLine.toFixed(4)} · σ̂ = ${spcResult.summary.sigmaHat.toFixed(4)}`,
+      target: 'spc',
+    });
+  }
+  if (capResult && capResult.cpk !== null) {
+    findings.push({
+      level: capResult.cpk >= 1.33 ? 'ok' : capResult.cpk >= 1.0 ? 'warn' : 'bad',
+      title:
+        lang === 'zh'
+          ? `过程能力 Cpk = ${capResult.cpk.toFixed(3)} (${capResult.grade} · ${capResult.gradeLabelZh})`
+          : `Process Capability Cpk = ${capResult.cpk.toFixed(3)} (Grade ${capResult.grade})`,
+      detail: `Cp = ${capResult.cp?.toFixed(3) ?? '—'} · PPM = ${capResult.ppmTotal.toFixed(1)} · Yield = ${capResult.expectedYieldOverall.toFixed(2)}%`,
+      target: 'capability',
+    });
+  }
+  if (oeeResult?.overall) {
+    const oee = oeeResult.overall.oee;
+    findings.push({
+      level: oee >= 0.85 ? 'ok' : oee >= 0.65 ? 'warn' : 'bad',
+      title:
+        lang === 'zh'
+          ? `设备综合效率 OEE = ${(oee * 100).toFixed(1)}% (${oeeResult.overall.gradeZh})`
+          : `Equipment OEE = ${(oee * 100).toFixed(1)}% (${oeeResult.overall.gradeEn})`,
+      detail: `A = ${(oeeResult.overall.availability * 100).toFixed(1)}% · P = ${((oeeResult.overall.performance ?? 1) * 100).toFixed(1)}% · Q = ${((oeeResult.overall.quality ?? 1) * 100).toFixed(1)}%`,
+      target: 'oee',
+    });
+  }
+  if (lbResult && !lbResult.error) {
+    findings.push({
+      level: lbResult.balanced.balanceRate >= 0.8 ? 'ok' : 'warn',
+      title:
+        lang === 'zh'
+          ? `线平衡率可提升至 ${(lbResult.balanced.balanceRate * 100).toFixed(1)}% (减少 ${lbResult.balanced.stationsReduced} 个工位)`
+          : `Line balance improves to ${(lbResult.balanced.balanceRate * 100).toFixed(1)}% (-${lbResult.balanced.stationsReduced} stations)`,
+      detail: `Takt = ${lbResult.takt}s · Bottleneck = ${lbResult.current.bottleneckId} (${lbResult.current.maxCt}s)`,
+      target: 'line_balance',
+    });
+  }
+  if (fmeaStats.high > 0) {
+    findings.push({
+      level: 'bad',
+      title:
+        lang === 'zh'
+          ? `FMEA 存在 ${fmeaStats.high} 项高风险失效模式 (最高 RPN ${fmeaStats.maxRpn})`
+          : `FMEA has ${fmeaStats.high} high-risk failure modes (Max RPN ${fmeaStats.maxRpn})`,
+      detail: `Top: ${fmeaStats.top3.join(' / ')}`,
+      target: 'fmea',
+    });
+  }
+
+  return (
+    <div className="h-full overflow-y-auto p-5">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-medium text-[#EDEDED]">
+            {lang === 'zh' ? 'Dashboard 分析汇总与智能诊断' : 'Dashboard Summary & Smart Diagnosis'}
+          </h2>
+          <p className="text-xs text-[#737373]">
+            {lang === 'zh' ? '当前工作表' : 'Active Dataset'}: {table.name} ({table.rows.length} rows)
+          </p>
+        </div>
+        <button
+          onClick={exportFullReport}
+          className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+        >
+          <Download className="h-3.5 w-3.5" />
+          {lang === 'zh' ? '导出汇总报告 (JSON)' : 'Export Report (JSON)'}
+        </button>
+      </div>
+
+      {/* Top KPI Cards */}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <button
+          onClick={() => onNavigate('spc')}
+          className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? 'SPC 判异数' : 'SPC Violations'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </div>
+          <div
+            className={`mt-2 text-2xl font-semibold tabular-nums ${
+              spcResult ? (spcResult.summary.inControl ? 'text-[#3E9B68]' : 'text-[#E00000]') : 'text-[#737373]'
+            }`}
+          >
+            {spcResult ? spcResult.summary.totalViolations : '—'}
+          </div>
+        </button>
+
+        <button
+          onClick={() => onNavigate('capability')}
+          className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? '过程能力 Cpk' : 'Capability Cpk'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </div>
+          <div className="mt-2 text-2xl font-semibold text-[#8EABEA] tabular-nums">
+            {capResult?.cpk != null ? capResult.cpk.toFixed(3) : '—'}
+          </div>
+        </button>
+
+        <button
+          onClick={() => onNavigate('oee')}
+          className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? '综合 OEE' : 'Overall OEE'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </div>
+          <div className="mt-2 text-2xl font-semibold text-[#3E9B68] tabular-nums">
+            {oeeResult?.overall ? `${(oeeResult.overall.oee * 100).toFixed(1)}%` : '—'}
+          </div>
+        </button>
+
+        <button
+          onClick={() => onNavigate('line_balance')}
+          className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? '平衡后平衡率' : 'Line Balance'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </div>
+          <div className="mt-2 text-2xl font-semibold text-[#EDEDED] tabular-nums">
+            {lbResult && !lbResult.error ? `${(lbResult.balanced.balanceRate * 100).toFixed(1)}%` : '—'}
+          </div>
+        </button>
+
+        <button
+          onClick={() => onNavigate('fmea')}
+          className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? 'FMEA 高风险' : 'High-Risk FMEA'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </div>
+          <div className="mt-2 text-2xl font-semibold text-[#C4922A] tabular-nums">
+            {fmeaStats.high}
+          </div>
+        </button>
+      </div>
+
+      {/* Diagnostic Findings */}
+      <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+        <div className="mb-3 flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-[#8EABEA]" />
+          <h3 className="text-sm font-medium text-[#EDEDED]">
+            {lang === 'zh' ? '跨模块质量与 IE 诊断结论' : 'Cross-Module Quality & IE Diagnosis'}
+          </h3>
+        </div>
+        {findings.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-[#333333] py-8 text-center text-xs text-[#737373]">
+            {lang === 'zh'
+              ? '运行 SPC、过程能力、OEE 或线平衡模块后，将自动汇总诊断结论。'
+              : 'Run SPC, Capability, OEE, or Line Balance to populate diagnostic findings.'}
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {findings.map((f, idx) => {
+              const bar =
+                f.level === 'ok'
+                  ? 'border-l-[#3E9B68]'
+                  : f.level === 'warn'
+                    ? 'border-l-[#C4922A]'
+                    : 'border-l-[#E00000]';
+              return (
+                <button
+                  key={idx}
+                  onClick={() => onNavigate(f.target)}
+                  className={`flex w-full items-center justify-between gap-4 rounded-lg border border-[#2A2A2A] border-l-4 bg-[#141414] px-4 py-3 text-left hover:bg-[#1E1E1E] ${bar}`}
+                >
+                  <div>
+                    <div className="text-xs font-medium text-[#EDEDED]">{f.title}</div>
+                    <div className="mt-0.5 text-[11px] text-[#737373] tabular-nums">{f.detail}</div>
+                  </div>
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-[#737373]" />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

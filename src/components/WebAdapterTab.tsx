@@ -1,0 +1,803 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  Code2,
+  Copy,
+  Download,
+  FileCode2,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Search,
+} from 'lucide-react';
+import {
+  buildDefaultPayload,
+  computeEffortEstimate,
+  DEFAULT_ESTIMATOR_OPTIONS,
+  executeSandboxContract,
+  generateMarkdownPlan,
+  generateOpenApiDraft,
+  INITIAL_MIGRATION_MODULES,
+  SANDBOX_ENDPOINTS,
+  type ContractExecutionResult,
+  type DifficultyLevel,
+  type EstimatorOptions,
+  type MigrationStage,
+  type ModuleMigrationItem,
+  type SandboxEndpointId,
+  type WorkspaceLiveData,
+} from '../lib/webAdapterData';
+
+type SubView = 'roadmap' | 'sandbox' | 'matrix';
+
+interface WebAdapterTabProps {
+  liveData: WorkspaceLiveData;
+  modules: ModuleMigrationItem[];
+  onChangeModules: (next: ModuleMigrationItem[]) => void;
+  estimatorOpts: EstimatorOptions;
+  onChangeEstimatorOpts: (next: EstimatorOptions) => void;
+  sandboxDrafts: Partial<Record<SandboxEndpointId, string>>;
+  onChangeSandboxDraft: (id: SandboxEndpointId, text: string) => void;
+  lang: 'zh' | 'en';
+  onNotify: (msg: string) => void;
+}
+
+function difficultyText(level: DifficultyLevel, lang: 'zh' | 'en') {
+  if (level === 'low') return { label: lang === 'zh' ? '低' : 'Low', cls: 'text-[#3E9B68]' };
+  if (level === 'medium') return { label: lang === 'zh' ? '中等' : 'Medium', cls: 'text-[#C4922A]' };
+  return { label: lang === 'zh' ? '高' : 'High', cls: 'text-[#E00000]' };
+}
+
+function stageLabel(stage: MigrationStage, lang: 'zh' | 'en') {
+  if (stage === 'v4.8_core') return lang === 'zh' ? 'v4.8 首批桥接' : 'v4.8 Core Bridge';
+  if (stage === 'v4.9_next') return lang === 'zh' ? 'v4.9+ 渐进迁移' : 'v4.9+ Incremental';
+  return lang === 'zh' ? '保留桌面/宿主侧' : 'Host / Desktop Only';
+}
+
+export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
+  liveData,
+  modules,
+  onChangeModules,
+  estimatorOpts,
+  onChangeEstimatorOpts,
+  sandboxDrafts,
+  onChangeSandboxDraft,
+  lang,
+  onNotify,
+}) => {
+  const [subView, setSubView] = useState<SubView>('roadmap');
+
+  // Sandbox state
+  const [selectedEndpoint, setSelectedEndpoint] = useState<SandboxEndpointId>('spc');
+  const [showPythonRef, setShowPythonRef] = useState<boolean>(false);
+  const [execResult, setExecResult] = useState<ContractExecutionResult | null>(null);
+  const [copiedTarget, setCopiedTarget] = useState<'req' | 'res' | 'py' | null>(null);
+
+  // Matrix filter state
+  const [stageFilter, setStageFilter] = useState<'all' | MigrationStage>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const estimate = useMemo(
+    () => computeEffortEstimate(modules, estimatorOpts),
+    [modules, estimatorOpts],
+  );
+
+  const currentEndpointDef = SANDBOX_ENDPOINTS.find((e) => e.id === selectedEndpoint)!;
+
+  const currentRequestText = useMemo(() => {
+    const draft = sandboxDrafts[selectedEndpoint];
+    if (draft !== undefined) return draft;
+    return JSON.stringify(buildDefaultPayload(selectedEndpoint, liveData), null, 2);
+  }, [sandboxDrafts, selectedEndpoint, liveData]);
+
+  useEffect(() => {
+    if (subView === 'sandbox') {
+      setExecResult(executeSandboxContract(selectedEndpoint, currentRequestText));
+    }
+  }, [subView, selectedEndpoint]);
+
+  const runContract = () => {
+    const res = executeSandboxContract(selectedEndpoint, currentRequestText);
+    setExecResult(res);
+  };
+
+  const regeneratePayload = () => {
+    const fresh = JSON.stringify(buildDefaultPayload(selectedEndpoint, liveData), null, 2);
+    onChangeSandboxDraft(selectedEndpoint, fresh);
+    setExecResult(executeSandboxContract(selectedEndpoint, fresh));
+    onNotify(lang === 'zh' ? '已从当前工作表重新生成标准载荷' : 'Regenerated payload from active workspace data');
+  };
+
+  const copyText = async (text: string, which: 'req' | 'res' | 'py') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTarget(which);
+      setTimeout(() => setCopiedTarget((prev) => (prev === which ? null : prev)), 1500);
+    } catch {
+      onNotify(lang === 'zh' ? '当前浏览器环境不支持一键复制' : 'Clipboard access unavailable');
+    }
+  };
+
+  const toggleModuleInclusion = (id: string) => {
+    onChangeModules(
+      modules.map((m) => (m.id === id && m.migratable ? { ...m, includedInV48: !m.includedInV48 } : m)),
+    );
+  };
+
+  const resetBaseline = () => {
+    onChangeModules(INITIAL_MIGRATION_MODULES);
+    onChangeEstimatorOpts(DEFAULT_ESTIMATOR_OPTIONS);
+    onNotify(lang === 'zh' ? '已恢复 v4.8 默认测算基线' : 'Restored default v4.8 baseline');
+  };
+
+  const downloadFile = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportMarkdown = () => {
+    const md = generateMarkdownPlan(modules, estimatorOpts, estimate);
+    downloadFile('AKIA_v4.8_Web_Adapter_Plan.md', md, 'text/markdown;charset=utf-8');
+    onNotify(lang === 'zh' ? '已导出 v4.8 适配规划书 (.md)' : 'Exported v4.8 adaptation plan (.md)');
+  };
+
+  const exportOpenApi = () => {
+    const spec = JSON.stringify(generateOpenApiDraft(), null, 2);
+    downloadFile('akia_v4.8_openapi_draft.json', spec, 'application/json');
+    onNotify(lang === 'zh' ? '已导出 OpenAPI 3.1 契约草案 (.json)' : 'Exported OpenAPI 3.1 draft (.json)');
+  };
+
+  const filteredModules = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return modules.filter((m) => {
+      if (stageFilter !== 'all' && m.stage !== stageFilter) return false;
+      if (!q) return true;
+      return (
+        m.nameZh.toLowerCase().includes(q) ||
+        m.nameEn.toLowerCase().includes(q) ||
+        m.categoryZh.toLowerCase().includes(q) ||
+        m.pythonSource.toLowerCase().includes(q)
+      );
+    });
+  }, [modules, stageFilter, searchQuery]);
+
+  const diffMeta = difficultyText(estimate.overallDifficulty, lang);
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-[#141414]">
+      {/* Sub-navigation & export toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2A2A2A] bg-[#181818] px-5 py-3">
+        <div>
+          <h2 className="text-sm font-medium text-[#EDEDED]">
+            {lang === 'zh' ? 'v4.8 中间版本网页适配规划与 API 契约沙盒' : 'v4.8 Web Adapter Planner & API Contract Sandbox'}
+          </h2>
+          <p className="mt-0.5 text-xs text-[#737373]">
+            {lang === 'zh'
+              ? 'FastAPI 桥接复用 Python 引擎 · 单机与车间局域网自托管 · 契约 schema_version 1.0'
+              : 'FastAPI bridge over Python core · Local / LAN self-hosted · Contract schema_version 1.0'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-[#333333] bg-[#141414] p-1">
+            {(
+              [
+                ['roadmap', lang === 'zh' ? '演进与工时估算' : 'Roadmap & Effort'],
+                ['sandbox', lang === 'zh' ? 'API 契约沙盒' : 'API Sandbox'],
+                ['matrix', lang === 'zh' ? '模块迁移矩阵' : 'Parity Matrix'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setSubView(key)}
+                className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1.5 text-xs transition-colors ${
+                  subView === key
+                    ? 'bg-[#2A2A2A] text-[#EDEDED]'
+                    : 'text-[#A3A3A3] hover:text-[#EDEDED]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={exportOpenApi}
+            className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <FileCode2 className="h-3.5 w-3.5 text-[#A3A3A3]" />
+            <span>{lang === 'zh' ? '导出 OpenAPI' : 'OpenAPI JSON'}</span>
+          </button>
+
+          <button
+            onClick={exportMarkdown}
+            className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{lang === 'zh' ? '导出规划书 (.md)' : 'Export Plan (.md)'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        {/* ==================== SUBVIEW 1: ROADMAP & EFFORT ESTIMATOR ==================== */}
+        {subView === 'roadmap' && (
+          <div className="mx-auto max-w-[1200px] space-y-6">
+            {/* Key Metric Strip — single-elevation flat surface */}
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                <div className="text-xs text-[#737373]">
+                  {lang === 'zh' ? 'v4.8 总工程量' : 'Total v4.8 Effort'}
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-semibold text-[#EDEDED] tabular-nums">
+                  {estimate.totalDays} <span className="text-xs font-normal text-[#737373]">{lang === 'zh' ? '人日' : 'person-days'}</span>
+                </div>
+                <div className="mt-1 text-xs text-[#A3A3A3] tabular-nums">
+                  {lang === 'zh' ? `含 ${estimate.selectedCount} 个核心桥接模块` : `${estimate.selectedCount} bridged modules`}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                <div className="text-xs text-[#737373]">
+                  {lang === 'zh' ? '预估交付周期' : 'Estimated Calendar'}
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-semibold text-[#8EABEA] tabular-nums">
+                  {estimate.calendarWeeks} <span className="text-xs font-normal text-[#737373]">{lang === 'zh' ? '周' : 'weeks'}</span>
+                </div>
+                <div className="mt-1 text-xs text-[#A3A3A3] tabular-nums">
+                  {estimatorOpts.engineers} {lang === 'zh' ? '人' : 'dev'} · {estimatorOpts.daysPerWeek}d/{lang === 'zh' ? '周' : 'wk'}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                <div className="text-xs text-[#737373]">
+                  {lang === 'zh' ? '整体构建难度' : 'Build Difficulty'}
+                </div>
+                <div className={`mt-1.5 text-2xl font-semibold ${diffMeta.cls}`}>
+                  {diffMeta.label}
+                </div>
+                <div className="mt-1 text-xs text-[#A3A3A3]">
+                  {lang === 'zh' ? 'analysis/ 已无 Qt 依赖' : 'Zero Qt coupling in analysis/'}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                <div className="text-xs text-[#737373]">
+                  {lang === 'zh' ? '相比纯前端重写节省' : 'Savings vs Pure-JS'}
+                </div>
+                <div className="mt-1.5 font-mono text-2xl font-semibold text-[#3E9B68] tabular-nums">
+                  ~{estimate.savingsVsPureJsPct}%
+                </div>
+                <div className="mt-1 text-xs text-[#A3A3A3]">
+                  {lang === 'zh' ? '100% 复用既有已知值回归测试' : '100% numeric parity via Python'}
+                </div>
+              </div>
+            </div>
+
+            {/* Dual-Entry Architecture Blueprint + Interactive Estimator Controls */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              {/* Left: Dual-Entry Architecture & Milestones */}
+              <div className="space-y-5 lg:col-span-7">
+                <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-5">
+                  <div className="mb-3 flex items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-medium text-[#EDEDED]">
+                      {lang === 'zh' ? 'v4.8 双端共存架构拓扑' : 'v4.8 Dual-Entry Architecture'}
+                    </h3>
+                    <span className="text-xs text-[#737373]">
+                      {lang === 'zh' ? '零破坏性插入 · 桌面主线不受影响' : 'Non-breaking insertion into mainline'}
+                    </span>
+                  </div>
+                  <pre className="overflow-x-auto rounded-lg border border-[#2A2A2A] bg-[#101010] p-4 font-mono text-[11px] leading-relaxed text-[#D4D4D4]">
+{`┌──────────────────────────────────┐   ┌──────────────────────────────────┐
+│  PySide6 桌面端 (v4.7 完整保留)   │   │  React + Vite 网页端 (v4.8 新增) │
+│  37 页签 · 本地串口/硬件采集      │   │  单机 / 车间局域网浏览器免安装访问 │
+└────────────────┬─────────────────┘   └────────────────┬─────────────────┘
+                 │ 进程内直接导入                        │ HTTP REST + WS (schema_version=1.0)
+                 │                                      ▼
+                 │                      ┌─────────────────────────────────┐
+                 │                      │  FastAPI Web Adapter 桥接层      │
+                 │                      │  /api/v1/spc · capability · ie  │
+                 │                      │  /api/v1/fmea · 托管前端静态产物  │
+                 │                      └───────────────┬─────────────────┘
+                 ▼                                      ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│       共享 Python 算法与领域层 (analysis/ + core/ — 零 Qt 依赖)          │
+│       SciPy · Statsmodels · 既有已知值测试直接保障双端数值完全一致         │
+└─────────────────────────────────────────────────────────────────────────┘`}
+                  </pre>
+
+                  {/* Version timeline */}
+                  <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#2A2A2A] pt-4 sm:grid-cols-3">
+                    <div>
+                      <div className="font-mono text-xs text-[#737373]">v4.7.x · Current</div>
+                      <div className="mt-1 text-xs font-medium text-[#EDEDED]">
+                        {lang === 'zh' ? '桌面基线稳定版' : 'Desktop Baseline'}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#A3A3A3]">
+                        {lang === 'zh'
+                          ? '已具备无 Qt 计算层、akia_sdk 无头工具与实时看板服务。'
+                          : 'Qt-free engines, headless SDK, and live dashboard already exist.'}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="font-mono text-xs text-[#8EABEA]">v4.8.0 · Bridge Release</div>
+                      <div className="mt-1 text-xs font-medium text-[#EDEDED]">
+                        {lang === 'zh' ? 'Web 适配中间版本' : 'Web Adapter Intermediate'}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#A3A3A3]">
+                        {lang === 'zh'
+                          ? '冻结 /api/v1 契约，交付核心 5 模块局域网网页版与一键启动器。'
+                          : 'Freeze /api/v1 contract; ship core 5 modules + LAN launcher.'}
+                      </p>
+                    </div>
+                    <div>
+                      <div className="font-mono text-xs text-[#737373]">v4.9+ · Incremental</div>
+                      <div className="mt-1 text-xs font-medium text-[#EDEDED]">
+                        {lang === 'zh' ? '按需渐进迁移' : 'Progressive Parity'}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#A3A3A3]">
+                        {lang === 'zh'
+                          ? '按 1.5–3 人日/页签的低边际成本持续迁入 MSA、DOE、可靠性等。'
+                          : 'Migrate MSA, DOE, Reliability at 1.5–3 person-days per module.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right: Interactive Estimator Configurator */}
+              <div className="lg:col-span-5">
+                <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <h3 className="text-sm font-medium text-[#EDEDED]">
+                      {lang === 'zh' ? '动态工程量测算参数' : 'Effort Estimator Controls'}
+                    </h3>
+                    <button
+                      onClick={resetBaseline}
+                      className="flex whitespace-nowrap shrink-0 items-center gap-1 rounded-md border border-[#333333] px-2.5 py-1 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:text-[#EDEDED]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      {lang === 'zh' ? '重置基线' : 'Reset'}
+                    </button>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="mb-1.5 block text-xs text-[#A3A3A3]">
+                          {lang === 'zh' ? '投入工程师人数' : 'Engineers'}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={6}
+                          value={estimatorOpts.engineers}
+                          onChange={(e) =>
+                            onChangeEstimatorOpts({
+                              ...estimatorOpts,
+                              engineers: Math.max(1, Math.min(6, Number(e.target.value) || 1)),
+                            })
+                          }
+                          className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-2 font-mono text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs text-[#A3A3A3]">
+                          {lang === 'zh' ? '每周有效工作日' : 'Effective Days / Wk'}
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={7}
+                          value={estimatorOpts.daysPerWeek}
+                          onChange={(e) =>
+                            onChangeEstimatorOpts({
+                              ...estimatorOpts,
+                              daysPerWeek: Math.max(1, Math.min(7, Number(e.target.value) || 5)),
+                            })
+                          }
+                          className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-2 font-mono text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 border-t border-[#2A2A2A] pt-4 text-xs">
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={estimatorOpts.includeLiveDashboard}
+                          onChange={(e) =>
+                            onChangeEstimatorOpts({
+                              ...estimatorOpts,
+                              includeLiveDashboard: e.target.checked,
+                            })
+                          }
+                          className="mt-0.5 accent-[#4F73DC]"
+                        />
+                        <span>
+                          <span className="text-[#EDEDED]">
+                            {lang === 'zh' ? '合并现有实时 SPC 云看板 WebSocket 路由' : 'Unify existing Live SPC WebSocket dashboard'}
+                          </span>
+                          <span className="block text-[11px] text-[#737373]">+3.0 {lang === 'zh' ? '人日' : 'days'}</span>
+                        </span>
+                      </label>
+
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={estimatorOpts.includeSingleLauncher}
+                          onChange={(e) =>
+                            onChangeEstimatorOpts({
+                              ...estimatorOpts,
+                              includeSingleLauncher: e.target.checked,
+                            })
+                          }
+                          className="mt-0.5 accent-[#4F73DC]"
+                        />
+                        <span>
+                          <span className="text-[#EDEDED]">
+                            {lang === 'zh' ? '提供单机/局域网一键启动与前端静态内置打包' : 'Single-command LAN launcher & bundled static UI'}
+                          </span>
+                          <span className="block text-[11px] text-[#737373]">+1.5 {lang === 'zh' ? '人日' : 'days'}</span>
+                        </span>
+                      </label>
+
+                      <label className="flex cursor-pointer items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={estimatorOpts.includeLanReadonlyShare}
+                          onChange={(e) =>
+                            onChangeEstimatorOpts({
+                              ...estimatorOpts,
+                              includeLanReadonlyShare: e.target.checked,
+                            })
+                          }
+                          className="mt-0.5 accent-[#4F73DC]"
+                        />
+                        <span>
+                          <span className="text-[#EDEDED]">
+                            {lang === 'zh' ? '增加车间只读访问口令与结果快照分享链接' : 'Add optional LAN passcode & read-only snapshot URL'}
+                          </span>
+                          <span className="block text-[11px] text-[#737373]">+1.5 {lang === 'zh' ? '人日' : 'days'}</span>
+                        </span>
+                      </label>
+                    </div>
+
+                    <div className="border-t border-[#2A2A2A] pt-3">
+                      <button
+                        onClick={() => setSubView('matrix')}
+                        className="w-full rounded-lg border border-[#333333] bg-[#242424] px-3 py-2 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+                      >
+                        {lang === 'zh'
+                          ? `调整纳入 v4.8 的具体模块（当前已选 ${estimate.selectedCount} 项）`
+                          : `Customize v4.8 Modules (${estimate.selectedCount} selected)`}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Phase-by-phase breakdown table */}
+            <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-5">
+              <div className="mb-3 flex items-baseline justify-between">
+                <h3 className="text-sm font-medium text-[#EDEDED]">
+                  {lang === 'zh' ? '四阶段工程量与交付物拆解' : '4-Phase Engineering Breakdown'}
+                </h3>
+                <span className="font-mono text-xs text-[#A3A3A3] tabular-nums">
+                  {lang === 'zh' ? '合计' : 'Total'} {estimate.totalDays} {lang === 'zh' ? '人日' : 'days'}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#333333] text-[#A3A3A3]">
+                    <tr>
+                      <th className="py-2.5 pr-4 font-medium">{lang === 'zh' ? '阶段' : 'Phase'}</th>
+                      <th className="py-2.5 pr-4 font-medium">{lang === 'zh' ? '工作包' : 'Workstream'}</th>
+                      <th className="py-2.5 pr-4 font-medium">{lang === 'zh' ? '关键交付与边界' : 'Deliverables'}</th>
+                      <th className="py-2.5 pr-4 font-medium">{lang === 'zh' ? '难度' : 'Difficulty'}</th>
+                      <th className="py-2.5 text-right font-medium">{lang === 'zh' ? '人日' : 'Days'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#242424]">
+                    {estimate.phases.map((p) => {
+                      const d = difficultyText(p.difficulty, lang);
+                      return (
+                        <tr key={p.id} className="hover:bg-[#222222]/60">
+                          <td className="py-3 pr-4 font-mono text-[#8EABEA] whitespace-nowrap">{p.phase}</td>
+                          <td className="py-3 pr-4 font-medium text-[#EDEDED] whitespace-nowrap">
+                            {lang === 'zh' ? p.titleZh : p.titleEn}
+                          </td>
+                          <td className="py-3 pr-4 text-[#A3A3A3]">
+                            {lang === 'zh' ? p.detailZh : p.detailEn}
+                          </td>
+                          <td className={`py-3 pr-4 font-medium whitespace-nowrap ${d.cls}`}>{d.label}</td>
+                          <td className="py-3 text-right font-mono font-medium text-[#EDEDED] tabular-nums whitespace-nowrap">
+                            {p.days.toFixed(1)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== SUBVIEW 2: FASTAPI CONTRACT SANDBOX ==================== */}
+        {subView === 'sandbox' && (
+          <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-5 lg:grid-cols-12">
+            {/* Endpoint Selector List */}
+            <div className="space-y-2 lg:col-span-3">
+              <div className="mb-2 text-xs font-medium text-[#A3A3A3]">
+                {lang === 'zh' ? 'v4.8 核心契约端点 (5)' : 'v4.8 Core Endpoints (5)'}
+              </div>
+              {SANDBOX_ENDPOINTS.map((ep) => {
+                const active = ep.id === selectedEndpoint;
+                return (
+                  <button
+                    key={ep.id}
+                    onClick={() => setSelectedEndpoint(ep.id)}
+                    className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                      active
+                        ? 'border-[#4F73DC] bg-[#1C1C1C]'
+                        : 'border-[#2A2A2A] bg-[#181818] hover:border-[#3A3A3A] hover:bg-[#1C1C1C]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <span className="font-semibold text-[#3E9B68]">{ep.method}</span>
+                      <span className="truncate text-[#EDEDED]">{ep.path}</span>
+                    </div>
+                    <div className="mt-1 text-xs text-[#A3A3A3]">
+                      {lang === 'zh' ? ep.labelZh : ep.labelEn}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[10px] text-[#737373]">
+                      {ep.pythonTarget}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Request / Response Split */}
+            <div className="space-y-4 lg:col-span-9">
+              {/* Endpoint Action Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] px-4 py-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 font-mono text-xs">
+                    <span className="font-semibold text-[#3E9B68]">{currentEndpointDef.method}</span>
+                    <span className="truncate text-[#EDEDED]">{currentEndpointDef.path}</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#737373]">
+                    {lang === 'zh' ? '桥接 Python 目标: ' : 'Python Target: '}
+                    <span className="font-mono text-[#A3A3A3]">{currentEndpointDef.pythonTarget}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={regeneratePayload}
+                    className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#141414] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                    <span>{lang === 'zh' ? '同步当前数据' : 'Sync Live Data'}</span>
+                  </button>
+                  <button
+                    onClick={() => setShowPythonRef((v) => !v)}
+                    className={`flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
+                      showPythonRef
+                        ? 'border-[#4F73DC] bg-[#242424] text-[#8EABEA]'
+                        : 'border-[#333333] bg-[#141414] text-[#EDEDED] hover:border-[#5C5C5C]'
+                    }`}
+                  >
+                    <Code2 className="h-3.5 w-3.5" />
+                    <span>{lang === 'zh' ? 'FastAPI 路由参考' : 'FastAPI Route'}</span>
+                  </button>
+                  <button
+                    onClick={runContract}
+                    className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>{lang === 'zh' ? '执行契约测试' : 'Execute Contract'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showPythonRef && (
+                <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#EDEDED]">
+                      {lang === 'zh' ? 'Python FastAPI 桥接层路由参考实现' : 'Python FastAPI Bridge Reference'}
+                    </span>
+                    <button
+                      onClick={() => copyText(currentEndpointDef.fastApiSnippet, 'py')}
+                      className="flex items-center gap-1 text-[#A3A3A3] hover:text-[#EDEDED]"
+                    >
+                      {copiedTarget === 'py' ? <Check className="h-3.5 w-3.5 text-[#3E9B68]" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedTarget === 'py' ? (lang === 'zh' ? '已复制' : 'Copied') : lang === 'zh' ? '复制代码' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <pre className="overflow-x-auto rounded-lg border border-[#2A2A2A] bg-[#101010] p-3 font-mono text-xs leading-relaxed text-[#D4D4D4]">
+                    {currentEndpointDef.fastApiSnippet}
+                  </pre>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                {/* Editable Request JSON */}
+                <div className="flex flex-col rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#EDEDED]">
+                      {lang === 'zh' ? '请求载荷 Request JSON（可编辑）' : 'Request JSON (Editable)'}
+                    </span>
+                    <button
+                      onClick={() => copyText(currentRequestText, 'req')}
+                      className="flex items-center gap-1 text-[#A3A3A3] hover:text-[#EDEDED]"
+                    >
+                      {copiedTarget === 'req' ? <Check className="h-3.5 w-3.5 text-[#3E9B68]" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedTarget === 'req' ? (lang === 'zh' ? '已复制' : 'Copied') : lang === 'zh' ? '复制' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <textarea
+                    value={currentRequestText}
+                    onChange={(e) => onChangeSandboxDraft(selectedEndpoint, e.target.value)}
+                    spellCheck={false}
+                    className="h-[420px] w-full resize-none rounded-lg border border-[#2A2A2A] bg-[#101010] p-3 font-mono text-xs leading-relaxed text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+                  />
+                </div>
+
+                {/* Live Computed Response JSON */}
+                <div className="flex flex-col rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-[#EDEDED]">
+                        {lang === 'zh' ? '标准响应 Response JSON' : 'Response JSON'}
+                      </span>
+                      {execResult && (
+                        <span className="font-mono text-[11px] tabular-nums text-[#A3A3A3]">
+                          <span className={execResult.httpStatus === 200 ? 'text-[#3E9B68]' : 'text-[#E00000]'}>
+                            HTTP {execResult.httpStatus}
+                          </span>
+                          {' · '}
+                          {execResult.durationMs} ms
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() =>
+                        execResult && copyText(JSON.stringify(execResult.envelope, null, 2), 'res')
+                      }
+                      className="flex items-center gap-1 text-[#A3A3A3] hover:text-[#EDEDED]"
+                    >
+                      {copiedTarget === 'res' ? <Check className="h-3.5 w-3.5 text-[#3E9B68]" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedTarget === 'res' ? (lang === 'zh' ? '已复制' : 'Copied') : lang === 'zh' ? '复制' : 'Copy'}</span>
+                    </button>
+                  </div>
+                  <pre className="h-[420px] overflow-auto rounded-lg border border-[#2A2A2A] bg-[#101010] p-3 font-mono text-xs leading-relaxed text-[#D4D4D4] tabular-nums">
+                    {execResult
+                      ? JSON.stringify(execResult.envelope, null, 2)
+                      : lang === 'zh'
+                        ? '点击「执行契约测试」运行实时计算…'
+                        : 'Click Execute Contract to run live calculation…'}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== SUBVIEW 3: DESKTOP-TO-WEB PARITY MATRIX ==================== */}
+        {subView === 'matrix' && (
+          <div className="mx-auto max-w-[1240px] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#333333] bg-[#181818] p-1">
+                {(
+                  [
+                    ['all', lang === 'zh' ? '全部模块' : 'All'],
+                    ['v4.8_core', lang === 'zh' ? 'v4.8 首批桥接' : 'v4.8 Core'],
+                    ['v4.9_next', lang === 'zh' ? 'v4.9+ 渐进迁移' : 'v4.9+ Next'],
+                    ['desktop_only', lang === 'zh' ? '保留桌面专属' : 'Desktop Only'],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    onClick={() => setStageFilter(val)}
+                    className={`whitespace-nowrap shrink-0 rounded-md px-3 py-1 text-xs ${
+                      stageFilter === val
+                        ? 'bg-[#2A2A2A] text-[#EDEDED]'
+                        : 'text-[#A3A3A3] hover:text-[#EDEDED]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-xs text-[#A3A3A3] tabular-nums">
+                  {lang === 'zh'
+                    ? `已纳入 v4.8: ${estimate.selectedCount} 项 · 预估 ${estimate.totalDays} 人日`
+                    : `In v4.8: ${estimate.selectedCount} items · ${estimate.totalDays} days`}
+                </span>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#737373]" />
+                  <input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={lang === 'zh' ? '搜索模块或 Python 源…' : 'Filter module or source…'}
+                    className="w-56 rounded-lg border border-[#333333] bg-[#101010] py-1.5 pr-3 pl-8 text-xs text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-[#2A2A2A] bg-[#1C1C1C]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#333333] bg-[#181818] text-[#A3A3A3]">
+                  <tr>
+                    <th className="w-20 px-3 py-2.5 text-center font-medium">
+                      {lang === 'zh' ? '纳入 v4.8' : 'In v4.8'}
+                    </th>
+                    <th className="px-3 py-2.5 font-medium">{lang === 'zh' ? '模块名称' : 'Module'}</th>
+                    <th className="px-3 py-2.5 font-medium">{lang === 'zh' ? '分类 · 阶段' : 'Category · Stage'}</th>
+                    <th className="px-3 py-2.5 font-medium">{lang === 'zh' ? '难度' : 'Difficulty'}</th>
+                    <th className="px-3 py-2.5 text-right font-medium">{lang === 'zh' ? '后端 / 前端 / 验收(d)' : 'BE / FE / QA (d)'}</th>
+                    <th className="px-3 py-2.5 font-medium">{lang === 'zh' ? '复用路径与说明' : 'Python Source & Notes'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#242424]">
+                  {filteredModules.map((m) => {
+                    const d = difficultyText(m.difficulty, lang);
+                    const total = m.backendDays + m.frontendDays + m.qaDays;
+                    return (
+                      <tr key={m.id} className="hover:bg-[#222222]/60">
+                        <td className="px-3 py-3 text-center">
+                          {m.migratable ? (
+                            <input
+                              type="checkbox"
+                              checked={m.includedInV48}
+                              onChange={() => toggleModuleInclusion(m.id)}
+                              className="h-3.5 w-3.5 cursor-pointer accent-[#4F73DC]"
+                              aria-label={`Include ${m.nameEn} in v4.8`}
+                            />
+                          ) : (
+                            <span className="text-[#5C5C5C]">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3 font-medium text-[#EDEDED]">
+                          {lang === 'zh' ? m.nameZh : m.nameEn}
+                        </td>
+                        <td className="px-3 py-3 text-[#A3A3A3] whitespace-nowrap">
+                          {lang === 'zh' ? m.categoryZh : m.categoryEn} · {stageLabel(m.stage, lang)}
+                        </td>
+                        <td className={`px-3 py-3 font-medium whitespace-nowrap ${d.cls}`}>{d.label}</td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap text-[#EDEDED]">
+                          {m.migratable
+                            ? `${m.backendDays} / ${m.frontendDays} / ${m.qaDays} (${total.toFixed(1)}d)`
+                            : '—'}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="font-mono text-[11px] text-[#8EABEA]">{m.pythonSource}</div>
+                          <div className="mt-0.5 text-[11px] text-[#A3A3A3]">
+                            {lang === 'zh' ? m.notesZh : m.notesEn}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,196 @@
+import React, { useRef } from 'react';
+import { APP_FULL_NAME } from '../analysis/constants';
+import type { TabKey } from './Sidebar';
+
+export interface RecentDatasetItem {
+  id: string;
+  name: string;
+  meta: string;
+  timestamp: string;
+}
+
+interface WelcomePageProps {
+  lang: 'zh' | 'en';
+  onUploadFile: (file: File) => void;
+  onLoadSample: () => void;
+  onNavigate: (tab: TabKey) => void;
+  onOpenDiagnosis: () => void;
+  recentItems: RecentDatasetItem[];
+}
+
+export const WelcomePage: React.FC<WelcomePageProps> = ({
+  lang,
+  onUploadFile,
+  onLoadSample,
+  onNavigate,
+  onOpenDiagnosis,
+  recentItems,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onUploadFile(file);
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <div
+      className="relative flex h-full w-full flex-col overflow-y-auto px-8 pb-12"
+      style={{
+        background:
+          'radial-gradient(640px circle at 50% 110px, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.03) 38%, rgba(20,20,20,0) 76%), #141414',
+      }}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".xlsx,.xls,.xlsm,.csv"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
+      <div className="mx-auto w-full max-w-[860px]">
+        {/* Header wordmark matching ui/welcome_page.py */}
+        <div className="flex flex-col items-center pt-16 pb-7">
+          <img
+            src="/assets/logo_wordmark_light.png"
+            alt="AKIA"
+            className="h-20 w-auto object-contain select-none"
+          />
+          <p className="mt-4 text-center text-sm text-[#A3A3A3]">{APP_FULL_NAME}</p>
+        </div>
+
+        <div className="h-px w-full bg-[#333333]" />
+
+        {/* Start section */}
+        <section className="mt-6">
+          <h2 className="mb-2.5 text-xs font-medium text-[#A3A3A3]">
+            {lang === 'zh' ? '开始' : 'Start'}
+          </h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Solid primary action card */}
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              className="flex min-h-[88px] flex-col justify-center rounded-[10px] border border-[#E8E8E8] bg-[#E8E8E8] px-4 py-3.5 text-left transition-colors hover:bg-[#F4F4F4] active:bg-[#D0D0D0]"
+            >
+              <div className="text-[15px] text-[#171717]">
+                {lang === 'zh' ? '导入工作表' : 'Import Worksheet'}
+              </div>
+              <div className="mt-1 text-xs text-[#5C5C5C]">
+                {lang === 'zh'
+                  ? 'Excel/CSV → SPC/能力/OEE/线平衡/工程工具…'
+                  : 'Excel/CSV → SPC, Capability, OEE, Line Balance, FMEA…'}
+              </div>
+            </button>
+
+            {/* Outline secondary-primary card */}
+            <button
+              onClick={onLoadSample}
+              className="flex min-h-[88px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3.5 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424] active:bg-[#2A2A2A]"
+            >
+              <div className="text-[15px] text-[#EDEDED]">
+                {lang === 'zh' ? '加载示例工作区' : 'Load Sample Workspace'}
+              </div>
+              <div className="mt-1 text-xs text-[#A3A3A3]">
+                {lang === 'zh'
+                  ? '内置精密轴套 60 组实测数据与 IE 产线示例'
+                  : 'Built-in 60-point machining dataset & IE line samples'}
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* Secondary 2x2 grid matching ui/welcome_page.py */}
+        <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <button
+            onClick={() => onNavigate('oee')}
+            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? 'IE 工具包 (OEE / 线平衡)' : 'IE Toolkit (OEE & Line Balance)'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? '设备综合效率分解 · LPT 自动排线平衡'
+                : 'OEE loss breakdown & LPT precedence line balancing'}
+            </div>
+          </button>
+
+          <button
+            onClick={() => onNavigate('spc')}
+            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? '新建分析' : 'New SPC Analysis'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? '直接跳转到 SPC 控制图与 Nelson 八大判异规则'
+                : 'Jump to I-MR / XBar-R / XBar-S & 8 Nelson Rules'}
+            </div>
+          </button>
+
+          <button
+            onClick={onOpenDiagnosis}
+            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? '智能诊断' : 'Smart Diagnosis'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? '一键诊断当前工作表的稳定性与过程能力等级'
+                : 'One-click quality stability & capability check'}
+            </div>
+          </button>
+
+          <button
+            onClick={() => onNavigate('live_monitor')}
+            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? '实时 SPC 云看板' : 'Live SPC Cloud Dashboard'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? '产线工位拓扑 · 实时 OEE · 停机与成本损失监控'
+                : 'Plant topology, live OEE, downtime & cost monitoring'}
+            </div>
+          </button>
+        </section>
+
+        {/* Recent datasets */}
+        <section className="mt-6">
+          <h2 className="mb-2.5 text-[13px] font-medium text-[#EDEDED]">
+            {lang === 'zh' ? '最近数据与工作区' : 'Recent Datasets'}
+          </h2>
+          {recentItems.length === 0 ? (
+            <div className="flex min-h-[72px] items-center justify-center rounded-[10px] border border-dashed border-[#333333] bg-[#1C1C1C] px-5 py-4 text-center text-xs text-[#737373]">
+              {lang === 'zh'
+                ? '还没有最近记录。导入 Excel/CSV 工作表或加载示例工作区后，会显示在这里。'
+                : 'No recent datasets yet. Import an Excel/CSV sheet or load the sample workspace to begin.'}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recentItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => onNavigate('spc')}
+                  className="flex min-h-[48px] w-full items-center justify-between gap-4 rounded-lg border border-[#333333] bg-[#1C1C1C] px-4 py-2 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+                >
+                  <span className="truncate text-[13px] text-[#EDEDED]">{item.name}</span>
+                  <span className="shrink-0 text-[11px] text-[#737373] tabular-nums">
+                    {item.meta} · {item.timestamp}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+};

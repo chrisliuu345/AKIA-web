@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg-body: #141414;
+  --bg-header: #181818;
+  --bg-card: #1c1c1c;
+  --bg-card-2: #222222;
+  --bg-inset: #101010;
+  --bg-hover: #242424;
+  --bg-active: #2a2a2a;
+  --border: #333333;
+  --border-light: #2a2a2a;
+  --text-primary: #ededed;
+  --text-secondary: #a3a3a3;
+  --text-muted: #737373;
+  --text-dim: #5c5c5c;
+  --accent: #4f73dc;
+  --accent-bright: #8eabea;
+  --ok: #3e9b68;
+  --warn: #c4922a;
+  --bad: #e00000;
+  --spec: #9a3a62;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-body);
+  color: var(--text-primary);
+  font-family: "Inter", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom AKIA dark scrollbar matching ui/theme.py */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #141414;
+}
+::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #5c5c5c;
+}
+
+@keyframes pulseLamp {
+  0% { opacity: 1; }
+  50% { opacity: 0.32; }
+  100% { opacity: 1; }
+}
+
+.lamp-pulse {
+  animation: pulseLamp 1.3s infinite;
+}
