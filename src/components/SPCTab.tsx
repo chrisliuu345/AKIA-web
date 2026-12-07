@@ -62,7 +62,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({
       if (isCancelled?.()) return;
       setResult(null);
       setExecMeta(null);
-      setError(err?.message ?? 'SPC 分析失败');
+      setError(err?.message ?? (lang === 'zh' ? 'SPC 分析失败' : 'SPC analysis failed'));
     }
   };
 
@@ -136,9 +136,15 @@ export const SPCTab: React.FC<SPCTabProps> = ({
               onChange={(e) => setChartType(e.target.value as SPCChartType)}
               className="w-full rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1.5 text-xs text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
             >
-              <option value="I-MR">I-MR (单值-移动极差)</option>
-              <option value="XBar-R">XBar-R (均值-极差)</option>
-              <option value="XBar-S">XBar-S (均值-标准差)</option>
+              <option value="I-MR">
+                {lang === 'zh' ? 'I-MR (单值-移动极差)' : 'I-MR (Individuals & Moving Range)'}
+              </option>
+              <option value="XBar-R">
+                {lang === 'zh' ? 'XBar-R (均值-极差)' : 'XBar-R (Mean & Range)'}
+              </option>
+              <option value="XBar-S">
+                {lang === 'zh' ? 'XBar-S (均值-标准差)' : 'XBar-S (Mean & Std Dev)'}
+              </option>
             </select>
           </div>
 
@@ -183,7 +189,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({
 
           <button
             onClick={() => runAnalysis()}
-            className="flex w-full items-center justify-center gap-2 rounded-[9px] bg-[#E8E8E8] px-4 py-2.5 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F4F4F4] active:bg-[#D0D0D0]"
+            className="akia-btn-primary flex w-full items-center justify-center gap-2 rounded-[9px] bg-[#E8E8E8] px-4 py-2.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4] active:bg-[#D0D0D0]"
           >
             <Play className="h-3.5 w-3.5" />
             <span>{lang === 'zh' ? '运行分析' : 'Run Analysis'}</span>
@@ -192,7 +198,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({
           <button
             onClick={exportJson}
             disabled={!result}
-            className="flex w-full items-center justify-center gap-2 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-4 py-2 text-xs text-[#EDEDED] hover:bg-[#2E2E2E] disabled:opacity-40"
+            className="akia-btn-secondary flex w-full items-center justify-center gap-2 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-4 py-2 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E] disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{lang === 'zh' ? '导出结果 JSON' : 'Export JSON'}</span>
@@ -376,7 +382,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({
                     UCL {result.primaryChart.ucl.toFixed(4)} · CL {result.primaryChart.cl.toFixed(4)} · LCL {result.primaryChart.lcl.toFixed(4)}
                   </span>
                 </div>
-                <ControlChartCanvas series={result.primaryChart} usl={usl} lsl={lsl} height={235} />
+                <ControlChartCanvas series={result.primaryChart} usl={usl} lsl={lsl} height={235} lang={lang} />
               </div>
 
               {/* Secondary Control Chart */}
@@ -387,7 +393,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({
                     UCL {result.secondaryChart.ucl.toFixed(4)} · CL {result.secondaryChart.cl.toFixed(4)} · LCL {result.secondaryChart.lcl.toFixed(4)}
                   </span>
                 </div>
-                <ControlChartCanvas series={result.secondaryChart} height={185} />
+                <ControlChartCanvas series={result.secondaryChart} height={185} lang={lang} />
               </div>
 
               {/* Violations Table */}

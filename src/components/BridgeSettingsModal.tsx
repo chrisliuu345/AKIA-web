@@ -102,8 +102,8 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-[540px] rounded-xl border border-[#333333] bg-[#181818] text-[#EDEDED]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[2px]">
+      <div className="akia-modal-enter w-full max-w-[540px] rounded-xl border border-[#333333] bg-[#181818] text-[#EDEDED]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#2A2A2A] px-5 py-3.5">
           <div>
@@ -323,14 +323,14 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-[#333333] bg-[#1C1C1C] px-3.5 py-1.5 text-xs text-[#EDEDED] hover:bg-[#242424]"
+              className="akia-btn-secondary rounded-lg border border-[#333333] bg-[#1C1C1C] px-3.5 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
             >
               {lang === 'zh' ? '取消' : 'Cancel'}
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="rounded-lg bg-[#E8E8E8] px-4 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+              className="akia-btn-primary rounded-lg bg-[#E8E8E8] px-4 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
             >
               {lang === 'zh' ? '应用配置' : 'Apply'}
             </button>

@@ -162,10 +162,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <button
               onClick={onToggleLang}
-              className="rounded-md border border-[#333333] bg-[#1C1C1C] px-2 py-0.5 text-[11px] text-[#A3A3A3] hover:border-[#5C5C5C] hover:text-[#EDEDED]"
-              title="Switch language"
+              className="akia-btn-secondary relative grid grid-cols-2 items-center rounded-md border border-[#333333] bg-[#141414] p-0.5 text-[10px] font-medium hover:border-[#5C5C5C]"
+              title={lang === 'zh' ? '切换中英文界面 (中 / EN)' : 'Switch UI Language (中 / EN)'}
+              aria-label={lang === 'zh' ? '切换中英文界面' : 'Switch UI Language'}
             >
-              {lang === 'zh' ? 'EN' : '中'}
+              <span
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 w-[calc(50%-2px)] rounded-[4px] bg-[#2E2E2E] transition-transform duration-200 ease-out ${
+                  lang === 'zh' ? 'translate-x-0.5' : 'translate-x-[calc(100%+2px)]'
+                }`}
+              />
+              <span
+                className={`relative z-10 px-1.5 py-0.5 text-center transition-colors ${
+                  lang === 'zh' ? 'text-[#EDEDED]' : 'text-[#737373]'
+                }`}
+              >
+                中
+              </span>
+              <span
+                className={`relative z-10 px-1.5 py-0.5 text-center transition-colors ${
+                  lang === 'en' ? 'text-[#EDEDED]' : 'text-[#737373]'
+                }`}
+              >
+                EN
+              </span>
             </button>
           </div>
 
@@ -231,7 +250,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="mt-4">
             <button
               onClick={onOpenDiagnosis}
-              className="flex w-full items-center gap-2 rounded-lg border border-[#333333] px-3 py-2 text-left text-[13px] text-[#EDEDED] transition-colors hover:bg-[#242424] hover:border-[#5C5C5C]"
+              className="akia-btn-secondary flex w-full items-center gap-2 rounded-lg border border-[#333333] bg-[#1C1C1C] px-3 py-2 text-left text-[13px] text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#8EABEA]" />
               <span>{lang === 'zh' ? '智能诊断' : 'Smart Diagnosis'}</span>
@@ -306,7 +325,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <button
         onClick={() => setCollapsed((c) => !c)}
         className="flex h-9 w-full items-center justify-center gap-2 border-t border-[#2A2A2A] text-xs text-[#737373] hover:bg-[#242424] hover:text-[#EDEDED]"
-        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        title={
+          collapsed
+            ? lang === 'zh'
+              ? '展开侧栏'
+              : 'Expand sidebar'
+            : lang === 'zh'
+              ? '收起侧栏'
+              : 'Collapse sidebar'
+        }
       >
         {collapsed ? (
           <PanelLeftOpen className="h-4 w-4" />

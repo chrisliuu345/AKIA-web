@@ -9,8 +9,11 @@ interface LiveSample {
 
 interface LiveChannel {
   id: string;
-  line: string;
-  station: string;
+  lineId: string;
+  lineZh: string;
+  lineEn: string;
+  stationZh: string;
+  stationEn: string;
   device: string;
   channel: string;
   usl: number;
@@ -22,13 +25,25 @@ interface LiveChannel {
 
 interface LineDowntime {
   down: boolean;
-  reason: string;
+  reasonId: string;
   downtimeMin: number;
   unitCost: number;
   downtimeCostPerMin: number;
 }
 
-const REASON_CODES = ['换模/调机', '来料异常', '设备故障', '待料', '首检确认'];
+const REASON_CODES: { id: string; zh: string; en: string }[] = [
+  { id: 'changeover', zh: '换模/调机', en: 'Changeover / Setup' },
+  { id: 'material', zh: '来料异常', en: 'Incoming Material' },
+  { id: 'breakdown', zh: '设备故障', en: 'Equipment Breakdown' },
+  { id: 'starved', zh: '待料', en: 'Material Starved' },
+  { id: 'fai', zh: '首检确认', en: 'First-Article Check' },
+];
+
+function getReasonLabel(id: string, lang: 'zh' | 'en'): string {
+  const found = REASON_CODES.find((r) => r.id === id);
+  if (!found) return id;
+  return lang === 'zh' ? found.zh : found.en;
+}
 
 function seedChannelPoints(mean: number, sigma: number, count = 48): LiveSample[] {
   const now = Math.floor(Date.now() / 1000);
@@ -43,8 +58,11 @@ function seedChannelPoints(mean: number, sigma: number, count = 48): LiveSample[
 const INITIAL_CHANNELS: LiveChannel[] = [
   {
     id: 'CNC-01:diameter',
-    line: '产线 A · 精密轴套',
-    station: 'OP10 精车',
+    lineId: 'line-a',
+    lineZh: '产线 A · 精密轴套',
+    lineEn: 'Line A · Precision Bushing',
+    stationZh: 'OP10 精车',
+    stationEn: 'OP10 Finish Turning',
     device: 'CNC-01',
     channel: 'diameter',
     usl: 10.2,
@@ -55,8 +73,11 @@ const INITIAL_CHANNELS: LiveChannel[] = [
   },
   {
     id: 'CMM-02:flatness',
-    line: '产线 A · 精密轴套',
-    station: 'OP20 三坐标',
+    lineId: 'line-a',
+    lineZh: '产线 A · 精密轴套',
+    lineEn: 'Line A · Precision Bushing',
+    stationZh: 'OP20 三坐标',
+    stationEn: 'OP20 CMM Inspection',
     device: 'CMM-02',
     channel: 'flatness',
     usl: 0.05,
@@ -67,8 +88,11 @@ const INITIAL_CHANNELS: LiveChannel[] = [
   },
   {
     id: 'SMT-03:solder_temp',
-    line: '产线 B · 控制板回流焊',
-    station: 'OP30 回流焊区',
+    lineId: 'line-b',
+    lineZh: '产线 B · 控制板回流焊',
+    lineEn: 'Line B · Controller Reflow',
+    stationZh: 'OP30 回流焊区',
+    stationEn: 'OP30 Reflow Zone',
     device: 'SMT-03',
     channel: 'solder_temp',
     usl: 252.0,
@@ -226,12 +250,12 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
   const [channels, setChannels] = useState<LiveChannel[]>(INITIAL_CHANNELS);
   const [clock, setClock] = useState(() => new Date().toLocaleTimeString('zh-CN', { hour12: false }));
   const [selectedReason, setSelectedReason] = useState<Record<string, string>>({
-    '产线 A · 精密轴套': REASON_CODES[0],
-    '产线 B · 控制板回流焊': REASON_CODES[0],
+    'line-a': REASON_CODES[0].id,
+    'line-b': REASON_CODES[0].id,
   });
   const [downtime, setDowntime] = useState<Record<string, LineDowntime>>({
-    '产线 A · 精密轴套': { down: false, reason: '', downtimeMin: 3.5, unitCost: 28, downtimeCostPerMin: 45 },
-    '产线 B · 控制板回流焊': { down: false, reason: '', downtimeMin: 1.2, unitCost: 62, downtimeCostPerMin: 80 },
+    'line-a': { down: false, reasonId: '', downtimeMin: 3.5, unitCost: 28, downtimeCostPerMin: 45 },
+    'line-b': { down: false, reasonId: '', downtimeMin: 1.2, unitCost: 62, downtimeCostPerMin: 80 },
   });
 
   useEffect(() => {
@@ -247,7 +271,7 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
       const now = Math.floor(Date.now() / 1000);
       setChannels((prev) =>
         prev.map((ch) => {
-          const isLineDown = downtime[ch.line]?.down;
+          const isLineDown = downtime[ch.lineId]?.down;
           if (isLineDown) return ch;
           const u1 = Math.max(1e-6, Math.random());
           const u2 = Math.random();
@@ -272,16 +296,17 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
     return () => clearInterval(timer);
   }, [running, downtime]);
 
-  const lines = Array.from(new Set(channels.map((c) => c.line)));
+  const lineIds = Array.from(new Set(channels.map((c) => c.lineId)));
 
-  const lineStats = lines.map((lineName) => {
-    const chs = channels.filter((c) => c.line === lineName);
+  const lineStats = lineIds.map((lineId) => {
+    const chs = channels.filter((c) => c.lineId === lineId);
+    const lineName = lang === 'zh' ? chs[0].lineZh : chs[0].lineEn;
     const totalSamples = chs.reduce((s, c) => s + c.pts.length, 0);
     const totalOos = chs.reduce(
       (s, c) => s + c.pts.filter((p) => p.v > c.usl || p.v < c.lsl).length,
       0,
     );
-    const dt = downtime[lineName];
+    const dt = downtime[lineId];
     const avail = Math.max(0.4, Math.min(1, 1 - dt.downtimeMin / 60));
     const perf = dt.down ? 0 : 0.92;
     const qual = totalSamples > 0 ? (totalSamples - totalOos) / totalSamples : 1;
@@ -289,6 +314,7 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
     const scrapLoss = totalOos * dt.unitCost;
     const downLoss = dt.downtimeMin * dt.downtimeCostPerMin;
     return {
+      lineId,
       lineName,
       chs,
       dt,
@@ -333,7 +359,7 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
 
         <div className="ml-auto flex flex-wrap items-center gap-2.5">
           {[
-            [lang === 'zh' ? '产线' : 'Lines', String(lines.length)],
+            [lang === 'zh' ? '产线' : 'Lines', String(lineIds.length)],
             [lang === 'zh' ? '工位在线' : 'Online', `${channels.length}/${channels.length}`],
             [lang === 'zh' ? '平均 OEE' : 'Avg OEE', `${(avgOee * 100).toFixed(1)}%`],
             [lang === 'zh' ? '告警工位' : 'Alerts', String(alertStations)],
@@ -348,15 +374,15 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
           <span className="font-mono text-xs text-[#A3A3A3] tabular-nums">{clock}</span>
           <button
             onClick={() => setRunning((r) => !r)}
-            className="flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1.5 text-xs text-[#EDEDED] hover:bg-[#242424]"
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             {running ? (lang === 'zh' ? '暂停流' : 'Pause') : lang === 'zh' ? '继续流' : 'Resume'}
           </button>
           <button
             onClick={() => setChannels(INITIAL_CHANNELS)}
-            className="rounded-lg border border-[#333333] bg-[#1C1C1C] p-1.5 text-[#A3A3A3] hover:bg-[#242424] hover:text-[#EDEDED]"
-            title="Reset stream"
+            className="akia-btn-secondary rounded-lg border border-[#333333] bg-[#1C1C1C] p-1.5 text-[#A3A3A3] hover:border-[#5C5C5C] hover:bg-[#242424] hover:text-[#EDEDED]"
+            title={lang === 'zh' ? '重置模拟数据流' : 'Reset telemetry stream'}
           >
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
@@ -379,25 +405,27 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
 
           <div className="space-y-3">
             {lineStats.map((ls) => (
-              <div key={ls.lineName} className="rounded-lg border border-[#2A2A2A] bg-[#141414] p-3">
+              <div key={ls.lineId} className="rounded-lg border border-[#2A2A2A] bg-[#141414] p-3">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span className="text-sm font-semibold text-[#EDEDED]">{ls.lineName}</span>
                     <span className="text-xs text-[#737373] tabular-nums">
-                      单位成本 ¥{ls.dt.unitCost} · 停机 ¥{ls.dt.downtimeCostPerMin}/min
+                      {lang === 'zh'
+                        ? `单位成本 ¥${ls.dt.unitCost} · 停机 ¥${ls.dt.downtimeCostPerMin}/min`
+                        : `Unit Cost ¥${ls.dt.unitCost} · Downtime ¥${ls.dt.downtimeCostPerMin}/min`}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-xs">
                     <select
-                      value={selectedReason[ls.lineName] ?? REASON_CODES[0]}
+                      value={selectedReason[ls.lineId] ?? REASON_CODES[0].id}
                       onChange={(e) =>
-                        setSelectedReason((prev) => ({ ...prev, [ls.lineName]: e.target.value }))
+                        setSelectedReason((prev) => ({ ...prev, [ls.lineId]: e.target.value }))
                       }
                       className="rounded-md border border-[#333333] bg-[#1C1C1C] px-2 py-1 text-xs text-[#EDEDED]"
                     >
                       {REASON_CODES.map((rc) => (
-                        <option key={rc} value={rc}>
-                          {rc}
+                        <option key={rc.id} value={rc.id}>
+                          {lang === 'zh' ? rc.zh : rc.en}
                         </option>
                       ))}
                     </select>
@@ -405,14 +433,14 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                       onClick={() =>
                         setDowntime((prev) => ({
                           ...prev,
-                          [ls.lineName]: {
-                            ...prev[ls.lineName],
+                          [ls.lineId]: {
+                            ...prev[ls.lineId],
                             down: true,
-                            reason: selectedReason[ls.lineName] ?? REASON_CODES[0],
+                            reasonId: selectedReason[ls.lineId] ?? REASON_CODES[0].id,
                           },
                         }))
                       }
-                      className="rounded-lg bg-[#E8E8E8] px-2.5 py-1 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+                      className="akia-btn-primary rounded-lg bg-[#E8E8E8] px-2.5 py-1 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
                     >
                       {lang === 'zh' ? '停机' : 'Stop'}
                     </button>
@@ -420,10 +448,10 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                       onClick={() =>
                         setDowntime((prev) => ({
                           ...prev,
-                          [ls.lineName]: { ...prev[ls.lineName], down: false, reason: '' },
+                          [ls.lineId]: { ...prev[ls.lineId], down: false, reasonId: '' },
                         }))
                       }
-                      className="rounded-lg border border-[#333333] px-2.5 py-1 text-xs text-[#A3A3A3] hover:bg-[#242424] hover:text-[#EDEDED]"
+                      className="akia-btn-secondary rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:bg-[#242424] hover:text-[#EDEDED]"
                     >
                       {lang === 'zh' ? '恢复' : 'Resume'}
                     </button>
@@ -454,7 +482,9 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                       >
                         <div className="flex items-center gap-2">
                           <span className={`h-2.5 w-2.5 rounded-full ${dotCls}`} />
-                          <span className="text-xs font-semibold text-[#EDEDED]">{ch.station}</span>
+                          <span className="text-xs font-semibold text-[#EDEDED]">
+                            {lang === 'zh' ? ch.stationZh : ch.stationEn}
+                          </span>
                           <span
                             className={`ml-auto text-[11px] ${
                               state === 'red'
@@ -464,7 +494,17 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                                   : 'text-[#3E9B68]'
                             }`}
                           >
-                            {state === 'red' ? '停机' : state === 'yellow' ? '超规格' : '正常'}
+                            {state === 'red'
+                              ? lang === 'zh'
+                                ? '停机'
+                                : 'Down'
+                              : state === 'yellow'
+                                ? lang === 'zh'
+                                  ? '超规格'
+                                  : 'OOS'
+                                : lang === 'zh'
+                                  ? '正常'
+                                  : 'OK'}
                           </span>
                         </div>
                         <div className="mt-1 text-[11px] text-[#A3A3A3]">
@@ -498,7 +538,7 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                       : 'text-[#E00000]';
                 return (
                   <div
-                    key={ls.lineName}
+                    key={ls.lineId}
                     className={`rounded-lg border bg-[#141414] p-3 ${
                       ls.dt.down ? 'border-[#E00000]/60' : 'border-[#2A2A2A]'
                     }`}
@@ -506,7 +546,13 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                     <div className="flex items-baseline justify-between">
                       <span className="text-xs font-semibold text-[#EDEDED]">{ls.lineName}</span>
                       <span className="text-[11px] text-[#737373]">
-                        {ls.dt.down ? `停机 (${ls.dt.reason})` : '运行中'}
+                        {ls.dt.down
+                          ? lang === 'zh'
+                            ? `停机 (${getReasonLabel(ls.dt.reasonId, 'zh')})`
+                            : `Down (${getReasonLabel(ls.dt.reasonId, 'en')})`
+                          : lang === 'zh'
+                            ? '运行中'
+                            : 'Running'}
                       </span>
                     </div>
                     <div className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>
@@ -542,7 +588,7 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
             </h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {lineStats.map((ls) => (
-                <div key={ls.lineName} className="rounded-lg border border-[#2A2A2A] bg-[#141414] p-3">
+                <div key={ls.lineId} className="rounded-lg border border-[#2A2A2A] bg-[#141414] p-3">
                   <div className="flex items-baseline justify-between">
                     <span className="text-xs font-semibold text-[#EDEDED]">{ls.lineName}</span>
                     <span className="text-[11px] text-[#737373]">CNY</span>
@@ -556,10 +602,14 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                   </div>
                   <div className="mt-2 space-y-1 text-[11px] text-[#A3A3A3] tabular-nums">
                     <div>
-                      超规格 {ls.totalOos} 件 · 废品损失 ¥{ls.scrapLoss.toFixed(1)}
+                      {lang === 'zh'
+                        ? `超规格 ${ls.totalOos} 件 · 废品损失 ¥${ls.scrapLoss.toFixed(1)}`
+                        : `OOS ${ls.totalOos} pcs · Scrap ¥${ls.scrapLoss.toFixed(1)}`}
                     </div>
                     <div>
-                      停机 {ls.dt.downtimeMin.toFixed(1)} min · 停机损失 ¥{ls.downLoss.toFixed(1)}
+                      {lang === 'zh'
+                        ? `停机 ${ls.dt.downtimeMin.toFixed(1)} min · 停机损失 ¥${ls.downLoss.toFixed(1)}`
+                        : `Downtime ${ls.dt.downtimeMin.toFixed(1)} min · Loss ¥${ls.downLoss.toFixed(1)}`}
                     </div>
                   </div>
                 </div>
@@ -608,11 +658,11 @@ export const LiveMonitorTab: React.FC<{ lang: 'zh' | 'en' }> = ({ lang }) => {
                       USL {ch.usl} · LSL {ch.lsl}
                     </span>
                     <span className="rounded border border-[#333333] bg-[#222222] px-1.5 py-0.5 text-[#A3A3A3]">
-                      窗口 {ch.pts.length} 点
+                      {lang === 'zh' ? `窗口 ${ch.pts.length} 点` : `Window ${ch.pts.length} pts`}
                     </span>
                     {oosCount > 0 && (
                       <span className="rounded border border-[#E00000]/40 bg-[#E00000]/15 px-1.5 py-0.5 text-[#FF6B6B]">
-                        超规格 {oosCount}
+                        {lang === 'zh' ? `超规格 ${oosCount}` : `OOS ${oosCount}`}
                       </span>
                     )}
                   </div>

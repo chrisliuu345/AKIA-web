@@ -10,6 +10,7 @@ interface ControlChartCanvasProps {
   usl?: number | null;
   lsl?: number | null;
   height?: number;
+  lang?: 'zh' | 'en';
 }
 
 export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
@@ -17,6 +18,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
   usl = null,
   lsl = null,
   height = 230,
+  lang = 'zh',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -25,7 +27,11 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
   const violationMap = new Map<number, string[]>();
   for (const v of series.violations) {
     const arr = violationMap.get(v.point - 1) ?? [];
-    arr.push(typeof v.rule === 'number' ? `R${v.rule}: ${v.descZh}` : `${v.rule}`);
+    arr.push(
+      typeof v.rule === 'number'
+        ? `R${v.rule}: ${lang === 'zh' ? v.descZh : v.descEn}`
+        : `${v.rule}`,
+    );
     violationMap.set(v.point - 1, arr);
   }
 
@@ -58,7 +64,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
       ctx.fillStyle = '#737373';
       ctx.font = '13px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('暂无数据', cssW / 2, cssH / 2);
+      ctx.fillText(lang === 'zh' ? '暂无数据' : 'No data', cssW / 2, cssH / 2);
       return;
     }
 

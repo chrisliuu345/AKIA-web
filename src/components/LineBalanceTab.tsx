@@ -43,7 +43,7 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
         if (cancelled) return;
         setResult((prev) => ({
           ...prev,
-          error: err?.message ?? '线平衡计算失败',
+          error: err?.message ?? (lang === 'zh' ? '线平衡计算失败' : 'Line balance calculation failed'),
         }));
       });
     return () => {
@@ -62,7 +62,7 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
       ...processes,
       {
         processId: `P${nextNum}`,
-        processName: `新工序 ${nextNum}`,
+        processName: lang === 'zh' ? `新工序 ${nextNum}` : `Process ${nextNum}`,
         cycleTime: 15,
         predecessors: prevId ? [prevId] : [],
       },
@@ -101,7 +101,7 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
           </div>
           <button
             onClick={addStep}
-            className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
           >
             <Plus className="h-3.5 w-3.5" />
             {lang === 'zh' ? '添加工序' : 'Add Process'}
@@ -111,7 +111,7 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
               onChangeProcesses(createSampleLineProcesses());
               setTaktText('32');
             }}
-            className="flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {lang === 'zh' ? '恢复示例' : 'Reset'}
@@ -216,7 +216,9 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#EDEDED]">Station {st.stationId}</span>
+                    <span className="font-semibold text-[#EDEDED]">
+                      {lang === 'zh' ? `工位 ${st.stationId}` : `Station ${st.stationId}`}
+                    </span>
                     <span
                       className={`tabular-nums font-medium ${
                         st.overTakt ? 'text-[#E00000]' : 'text-[#3E9B68]'
@@ -238,7 +240,9 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
                   </div>
                   <div className="mt-2 flex justify-between text-[11px] text-[#737373] tabular-nums">
                     <span>CT: {st.totalTime}s</span>
-                    <span>Idle: {st.idle}s</span>
+                    <span>
+                      {lang === 'zh' ? '空闲' : 'Idle'}: {st.idle}s
+                    </span>
                   </div>
                 </div>
               ))}

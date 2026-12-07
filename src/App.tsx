@@ -56,9 +56,17 @@ import {
 } from './lib/workspaceSnapshot';
 
 const RECENT_STORAGE_KEY = 'akia_recent_datasets_v1';
+const LANG_STORAGE_KEY = 'akia_web_lang_v1';
 
 export default function App() {
-  const [lang, setLang] = useState<'zh' | 'en'>('zh');
+  const [lang, setLang] = useState<'zh' | 'en'>(() => {
+    try {
+      const saved = localStorage.getItem(LANG_STORAGE_KEY);
+      return saved === 'en' ? 'en' : 'zh';
+    } catch {
+      return 'zh';
+    }
+  });
   const [activeTab, setActiveTab] = useState<TabKey>('web_adapter');
   const [table, setTable] = useState<DataTable>(() => createSampleQualityDataset());
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
@@ -138,6 +146,19 @@ export default function App() {
     });
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title =
+      lang === 'zh'
+        ? 'AKIA-web — 开源个人 IE 与质量分析工作区'
+        : 'AKIA-web — Open-source Personal IE & Quality Analysis';
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [lang]);
+
   // Pre-compute initial SPC & Capability on sample data so Smart Diagnosis works immediately
   useEffect(() => {
     const col = table.numericColumns[0];
@@ -166,7 +187,7 @@ export default function App() {
           : `Imported ${parsed.table.name} (${parsed.table.rows.length} rows)`,
       );
     } catch (err: any) {
-      showToast(err?.message ?? '无法解析表格文件');
+      showToast(err?.message ?? (lang === 'zh' ? '无法解析表格文件' : 'Failed to parse spreadsheet file'));
     }
   };
 
@@ -247,7 +268,13 @@ export default function App() {
         try {
           const spc = analyzeSPC(vals, 'I-MR', 5);
           setSpcResult(spc);
-          pushHistory('dashboard', lang === 'zh' ? '智能诊断' : 'Diagnosis', `${spc.summary.totalViolations} 判异`);
+          pushHistory(
+            'dashboard',
+            lang === 'zh' ? '智能诊断' : 'Diagnosis',
+            lang === 'zh'
+              ? `${spc.summary.totalViolations} 判异`
+              : `${spc.summary.totalViolations} viol.`,
+          );
         } catch {
           // ignore
         }
@@ -296,7 +323,7 @@ export default function App() {
             <div className="flex shrink-0 items-center gap-2">
               <button
                 onClick={() => setBridgeModalOpen(true)}
-                className={`flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                className={`akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
                   bridgeConfig.mode === 'bridge'
                     ? 'border-[#3E9B68]/50 bg-[#1B2922] text-[#EDEDED] hover:border-[#3E9B68]'
                     : 'border-[#333333] bg-[#1C1C1C] text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]'
@@ -321,7 +348,7 @@ export default function App() {
 
               <button
                 onClick={handleExportSnapshot}
-                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
                 title={lang === 'zh' ? '导出 .akia-web.json 工作区快照' : 'Export .akia-web.json snapshot'}
               >
                 <Download className="h-3.5 w-3.5 text-[#A3A3A3]" />
@@ -343,7 +370,7 @@ export default function App() {
               />
               <button
                 onClick={() => snapshotUploadRef.current?.click()}
-                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
                 title={lang === 'zh' ? '导入 .akia-web.json 工作区快照' : 'Import .akia-web.json snapshot'}
               >
                 <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
@@ -365,7 +392,7 @@ export default function App() {
               />
               <button
                 onClick={() => topUploadRef.current?.click()}
-                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
               >
                 <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
                 <span>{lang === 'zh' ? '导入 Excel/CSV' : 'Import Sheet'}</span>
@@ -397,7 +424,13 @@ export default function App() {
                 pushHistory(
                   'spc',
                   `SPC ${res.chartType} (${col})`,
-                  res.summary.inControl ? '受控' : `${res.summary.totalViolations} 判异`,
+                  res.summary.inControl
+                    ? lang === 'zh'
+                      ? '受控'
+                      : 'OK'
+                    : lang === 'zh'
+                      ? `${res.summary.totalViolations} 判异`
+                      : `${res.summary.totalViolations} viol.`,
                 );
               }}
             />
@@ -449,7 +482,11 @@ export default function App() {
               onGenerateControlPlan={(rows) => {
                 setControlPlan(rows);
                 setActiveTab('control_plan');
-                pushHistory('control_plan', 'FMEA → CP', `${rows.length} 行`);
+                pushHistory(
+                  'control_plan',
+                  'FMEA → CP',
+                  lang === 'zh' ? `${rows.length} 行` : `${rows.length} rows`,
+                );
                 showToast(
                   lang === 'zh'
                     ? `已从 FMEA 自动生成 ${rows.length} 条控制计划`
@@ -513,7 +550,7 @@ export default function App() {
 
       {/* Subtle AKIA Toast */}
       {toast && (
-        <div className="fixed right-5 bottom-5 z-50 rounded-lg border border-[#333333] bg-[#1C1C1C] px-4 py-2.5 text-xs text-[#EDEDED] shadow-xl">
+        <div className="akia-toast-enter fixed right-5 bottom-5 z-50 rounded-lg border border-[#333333] bg-[#1C1C1C] px-4 py-2.5 text-xs text-[#EDEDED] shadow-xl">
           {toast}
         </div>
       )}

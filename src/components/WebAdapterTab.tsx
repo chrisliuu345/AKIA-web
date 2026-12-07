@@ -220,7 +220,7 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
 
           <button
             onClick={exportOpenApi}
-            className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
+            className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <FileCode2 className="h-3.5 w-3.5 text-[#A3A3A3]" />
             <span>{lang === 'zh' ? '导出 OpenAPI' : 'OpenAPI JSON'}</span>
@@ -228,7 +228,7 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
 
           <button
             onClick={exportMarkdown}
-            className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            className="akia-btn-primary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
           >
             <Download className="h-3.5 w-3.5" />
             <span>{lang === 'zh' ? '导出规划书 (.md)' : 'Export Plan (.md)'}</span>
@@ -306,7 +306,8 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                     </span>
                   </div>
                   <pre className="overflow-x-auto rounded-lg border border-[#2A2A2A] bg-[#101010] p-4 font-mono text-[11px] leading-relaxed text-[#D4D4D4]">
-{`┌──────────────────────────────────┐   ┌──────────────────────────────────┐
+{lang === 'zh'
+  ? `┌──────────────────────────────────┐   ┌──────────────────────────────────┐
 │  AKIA 桌面宿主 (本地完整工作站)    │   │  AKIA-web (独立 Web 孪生与拓展端) │
 │  37 页签 · 本地串口/硬件采集      │   │  浏览器免安装 · 离线演示 + 局域网看板 │
 └────────────────┬─────────────────┘   └────────────────┬─────────────────┘
@@ -321,6 +322,22 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
 ┌─────────────────────────────────────────────────────────────────────────┐
 │       共享 Python 算法与领域层 (analysis/ + core/ — 零 Qt 依赖)          │
 │       SciPy · Statsmodels · 既有已知值测试直接保障双端数值完全一致         │
+└─────────────────────────────────────────────────────────────────────────┘`
+  : `┌──────────────────────────────────┐   ┌──────────────────────────────────┐
+│  AKIA Desktop Host (Workstation) │   │  AKIA-web (Web Twin & Extension) │
+│  37 Tabs · Local Serial/OPC-UA   │   │  Zero-install · Offline & LAN UI │
+└────────────────┬─────────────────┘   └────────────────┬─────────────────┘
+                 │ Direct Python import                 │ HTTP REST + WS (schema_version=1.0)
+                 │                                      ▼
+                 │                      ┌─────────────────────────────────┐
+                 │                      │  AKIA v4.8 FastAPI Web Bridge   │
+                 │                      │  /api/v1/spc · capability · ie  │
+                 │                      │  /api/v1/fmea · Static UI host  │
+                 │                      └───────────────┬─────────────────┘
+                 ▼                                      ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│     Shared Python Analysis & Domain Core (analysis/ + core/, Qt-free)   │
+│     SciPy · Statsmodels · Known-Value Parity Tests ensure exact match   │
 └─────────────────────────────────────────────────────────────────────────┘`}
                   </pre>
 
@@ -596,14 +613,14 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={regeneratePayload}
-                    className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#141414] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C]"
+                    className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#141414] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C]"
                   >
                     <RefreshCw className="h-3.5 w-3.5 text-[#A3A3A3]" />
                     <span>{lang === 'zh' ? '同步当前数据' : 'Sync Live Data'}</span>
                   </button>
                   <button
                     onClick={() => setShowPythonRef((v) => !v)}
-                    className={`flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
+                    className={`akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
                       showPythonRef
                         ? 'border-[#4F73DC] bg-[#242424] text-[#8EABEA]'
                         : 'border-[#333333] bg-[#141414] text-[#EDEDED] hover:border-[#5C5C5C]'
@@ -614,7 +631,7 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                   </button>
                   <button
                     onClick={runContract}
-                    className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+                    className="akia-btn-primary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
                   >
                     <Play className="h-3.5 w-3.5" />
                     <span>{lang === 'zh' ? '执行契约测试' : 'Execute Contract'}</span>

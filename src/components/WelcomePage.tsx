@@ -60,7 +60,9 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
             alt="AKIA"
             className="h-20 w-auto object-contain select-none"
           />
-          <p className="mt-4 text-center text-sm text-[#A3A3A3]">{APP_FULL_NAME}</p>
+          <p className="mt-4 text-center text-sm text-[#A3A3A3]">
+            {lang === 'zh' ? '开源个人 IE 与质量分析工作区' : APP_FULL_NAME}
+          </p>
         </div>
 
         <div className="h-px w-full bg-[#333333]" />
@@ -74,7 +76,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
             {/* Solid primary action card */}
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="flex min-h-[88px] flex-col justify-center rounded-[10px] border border-[#E8E8E8] bg-[#E8E8E8] px-4 py-3.5 text-left transition-colors hover:bg-[#F4F4F4] active:bg-[#D0D0D0]"
+              className="akia-btn-primary flex min-h-[88px] flex-col justify-center rounded-[10px] border border-[#E8E8E8] bg-[#E8E8E8] px-4 py-3.5 text-left hover:bg-[#F4F4F4] active:bg-[#D0D0D0]"
             >
               <div className="text-[15px] text-[#171717]">
                 {lang === 'zh' ? '导入工作表' : 'Import Worksheet'}
@@ -89,7 +91,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
             {/* Outline secondary-primary card */}
             <button
               onClick={onLoadSample}
-              className="flex min-h-[88px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3.5 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424] active:bg-[#2A2A2A]"
+              className="akia-card-btn flex min-h-[88px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3.5 text-left hover:border-[#5C5C5C] hover:bg-[#242424] active:bg-[#2A2A2A]"
             >
               <div className="text-[15px] text-[#EDEDED]">
                 {lang === 'zh' ? '加载示例工作区' : 'Load Sample Workspace'}
@@ -107,7 +109,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
         <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button
             onClick={() => onNavigate('oee')}
-            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <div className="text-[13px] text-[#EDEDED]">
               {lang === 'zh' ? 'IE 工具包 (OEE / 线平衡)' : 'IE Toolkit (OEE & Line Balance)'}
@@ -121,7 +123,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
 
           <button
             onClick={() => onNavigate('spc')}
-            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <div className="text-[13px] text-[#EDEDED]">
               {lang === 'zh' ? '新建分析' : 'New SPC Analysis'}
@@ -135,7 +137,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
 
           <button
             onClick={onOpenDiagnosis}
-            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <div className="text-[13px] text-[#EDEDED]">
               {lang === 'zh' ? '智能诊断' : 'Smart Diagnosis'}
@@ -149,7 +151,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
 
           <button
             onClick={() => onNavigate('live_monitor')}
-            className="flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left transition-colors hover:border-[#5C5C5C] hover:bg-[#242424]"
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <div className="text-[13px] text-[#EDEDED]">
               {lang === 'zh' ? '实时 SPC 云看板' : 'Live SPC Cloud Dashboard'}

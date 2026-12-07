@@ -44,7 +44,7 @@ export const OEETab: React.FC<OEETabProps> = ({
           overall: null,
           buckets: [],
           warnings: [],
-          error: err?.message ?? 'OEE 计算失败',
+          error: err?.message ?? (lang === 'zh' ? 'OEE 计算失败' : 'OEE calculation failed'),
         });
       });
     return () => {
@@ -64,8 +64,8 @@ export const OEETab: React.FC<OEETabProps> = ({
       {
         id: `r-${Date.now()}`,
         name: `EQ-${String(resources.length + 1).padStart(2, '0')}`,
-        group: '机加一课',
-        shift: '白班',
+        group: lang === 'zh' ? '机加一课' : 'Machining 1',
+        shift: lang === 'zh' ? '白班' : 'Day',
         availableTime: 8,
         downtime: 0.5,
         idealCycleTime: 20,
@@ -126,14 +126,14 @@ export const OEETab: React.FC<OEETabProps> = ({
           </div>
           <button
             onClick={addRow}
-            className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
           >
             <Plus className="h-3.5 w-3.5" />
             {lang === 'zh' ? '新增设备记录' : 'Add Row'}
           </button>
           <button
             onClick={() => onChangeResources(createSampleOEEResources())}
-            className="flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {lang === 'zh' ? '恢复示例' : 'Reset Sample'}
@@ -343,7 +343,7 @@ export const OEETab: React.FC<OEETabProps> = ({
                     <button
                       onClick={() => removeRow(row.id)}
                       className="rounded p-1 text-[#737373] hover:bg-[#2A2A2A] hover:text-[#E00000]"
-                      title="Delete row"
+                      title={lang === 'zh' ? '删除行' : 'Delete row'}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

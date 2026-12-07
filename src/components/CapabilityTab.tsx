@@ -59,7 +59,7 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
       if (isCancelled?.()) return;
       setResult(null);
       setExecMeta(null);
-      setError(err?.message ?? '过程能力分析失败');
+      setError(err?.message ?? (lang === 'zh' ? '过程能力分析失败' : 'Capability analysis failed'));
     }
   };
 
@@ -156,7 +156,7 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
 
           <button
             onClick={() => runAnalysis()}
-            className="flex w-full items-center justify-center gap-2 rounded-[9px] bg-[#E8E8E8] px-4 py-2.5 text-xs font-medium text-[#171717] transition-colors hover:bg-[#F4F4F4]"
+            className="akia-btn-primary flex w-full items-center justify-center gap-2 rounded-[9px] bg-[#E8E8E8] px-4 py-2.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
           >
             <Play className="h-3.5 w-3.5" />
             <span>{lang === 'zh' ? '运行分析' : 'Run Analysis'}</span>

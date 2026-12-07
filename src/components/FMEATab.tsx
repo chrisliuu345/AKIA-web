@@ -48,17 +48,17 @@ export const FMEATab: React.FC<FMEATabProps> = ({
       ...items,
       {
         id: `fmea-${Date.now()}`,
-        function: '新工序/功能',
-        failureMode: '失效模式',
-        effect: '影响后果',
+        function: lang === 'zh' ? '新工序/功能' : 'New Process / Function',
+        failureMode: lang === 'zh' ? '失效模式' : 'Failure Mode',
+        effect: lang === 'zh' ? '影响后果' : 'Effect',
         severity: 6,
-        cause: '潜在原因',
+        cause: lang === 'zh' ? '潜在原因' : 'Potential Cause',
         occurrence: 4,
-        control: '现行控制',
+        control: lang === 'zh' ? '现行控制' : 'Current Control',
         detection: 5,
-        recommendedAction: '改进措施',
-        responsible: '负责人',
-        actionStatus: '未开始',
+        recommendedAction: lang === 'zh' ? '改进措施' : 'Recommended Action',
+        responsible: lang === 'zh' ? '负责人' : 'Owner',
+        actionStatus: lang === 'zh' ? '未开始' : 'Open',
       },
     ]);
   };
@@ -93,7 +93,7 @@ export const FMEATab: React.FC<FMEATabProps> = ({
           </div>
           <button
             onClick={handleGenerateCP}
-            className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
           >
             <span>{lang === 'zh' ? `从 FMEA 重新同步 (RPN ≥ ${rpnThreshold})` : `Sync from FMEA (RPN ≥ ${rpnThreshold})`}</span>
           </button>
@@ -174,14 +174,14 @@ export const FMEATab: React.FC<FMEATabProps> = ({
           </div>
           <button
             onClick={sortByRpn}
-            className="flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
           >
             <ArrowUpDown className="h-3.5 w-3.5" />
             {lang === 'zh' ? '按 RPN 排序' : 'Sort RPN'}
           </button>
           <button
             onClick={addItem}
-            className="flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:bg-[#2E2E2E]"
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
           >
             <Plus className="h-3.5 w-3.5" />
             {lang === 'zh' ? '添加条目' : 'Add Item'}
@@ -194,11 +194,11 @@ export const FMEATab: React.FC<FMEATabProps> = ({
               value={rpnThreshold}
               onChange={(e) => setRpnThreshold(Math.max(1, Number(e.target.value) || 100))}
               className="w-16 rounded-lg border border-[#333333] bg-[#101010] px-2 py-1.5 text-xs text-[#EDEDED] tabular-nums"
-              title="RPN threshold"
+              title={lang === 'zh' ? 'RPN 阈值' : 'RPN threshold'}
             />
             <button
               onClick={handleGenerateCP}
-              className="flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+              className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
             >
               <span>{lang === 'zh' ? '生成控制计划' : 'Generate CP'}</span>
               <ArrowRight className="h-3.5 w-3.5" />
