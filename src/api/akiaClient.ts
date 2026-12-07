@@ -21,8 +21,11 @@ export type BridgeMode = 'standalone' | 'bridge';
 export interface BridgeConfig {
   mode: BridgeMode;
   baseUrl: string;
+  wsPath?: string;
   timeoutMs: number;
   autoFallback: boolean;
+  /** Optional LAN read-only/bridge access token kept in sessionStorage only (never exported in snapshots). */
+  accessToken?: string;
 }
 
 export interface ExecutionMeta {
@@ -48,12 +51,15 @@ export interface BridgeHealthResult {
 }
 
 const BRIDGE_STORAGE_KEY = 'akia_web_bridge_config_v1';
+const BRIDGE_TOKEN_SESSION_KEY = 'akia_web_lan_token_session_v1';
 
 export const DEFAULT_BRIDGE_CONFIG: BridgeConfig = {
   mode: 'standalone',
   baseUrl: 'http://127.0.0.1:8000',
+  wsPath: '/ws/live',
   timeoutMs: 4000,
   autoFallback: true,
+  accessToken: '',
 };
 
 /**
@@ -78,15 +84,26 @@ export function validateBridgeUrl(raw: string): string {
 }
 
 export function loadBridgeConfig(): BridgeConfig {
+  let sessionToken = '';
+  try {
+    sessionToken = sessionStorage.getItem(BRIDGE_TOKEN_SESSION_KEY) ?? '';
+  } catch {
+    sessionToken = '';
+  }
+
   try {
     const saved = localStorage.getItem(BRIDGE_STORAGE_KEY);
-    if (!saved) return { ...DEFAULT_BRIDGE_CONFIG };
+    if (!saved) return { ...DEFAULT_BRIDGE_CONFIG, accessToken: sessionToken };
     const parsed = JSON.parse(saved);
     const mode: BridgeMode = parsed?.mode === 'bridge' ? 'bridge' : 'standalone';
     const baseUrl =
       typeof parsed?.baseUrl === 'string'
         ? validateBridgeUrl(parsed.baseUrl)
         : DEFAULT_BRIDGE_CONFIG.baseUrl;
+    const wsPath =
+      typeof parsed?.wsPath === 'string' && parsed.wsPath.trim()
+        ? parsed.wsPath.trim()
+        : DEFAULT_BRIDGE_CONFIG.wsPath;
     const timeoutMs =
       typeof parsed?.timeoutMs === 'number' && Number.isFinite(parsed.timeoutMs)
         ? Math.max(500, Math.min(30000, Math.round(parsed.timeoutMs)))
@@ -95,18 +112,36 @@ export function loadBridgeConfig(): BridgeConfig {
       typeof parsed?.autoFallback === 'boolean'
         ? parsed.autoFallback
         : DEFAULT_BRIDGE_CONFIG.autoFallback;
-    return { mode, baseUrl, timeoutMs, autoFallback };
+    return { mode, baseUrl, wsPath, timeoutMs, autoFallback, accessToken: sessionToken };
   } catch {
-    return { ...DEFAULT_BRIDGE_CONFIG };
+    return { ...DEFAULT_BRIDGE_CONFIG, accessToken: sessionToken };
   }
 }
 
 export function saveBridgeConfig(config: BridgeConfig): void {
   try {
-    localStorage.setItem(BRIDGE_STORAGE_KEY, JSON.stringify(config));
+    // Store non-secret bridge settings in localStorage, and keep optional LAN token in sessionStorage only
+    const { accessToken, ...persistable } = config;
+    localStorage.setItem(BRIDGE_STORAGE_KEY, JSON.stringify(persistable));
+    if (accessToken && accessToken.trim()) {
+      sessionStorage.setItem(BRIDGE_TOKEN_SESSION_KEY, accessToken.trim());
+    } else {
+      sessionStorage.removeItem(BRIDGE_TOKEN_SESSION_KEY);
+    }
   } catch {
     // Ignore storage quota or private-mode errors
   }
+}
+
+function buildBridgeHeaders(config: BridgeConfig, withJsonContent = false): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (withJsonContent) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (config.accessToken?.trim()) {
+    headers['X-AKIA-Token'] = config.accessToken.trim();
+  }
+  return headers;
 }
 
 async function fetchJsonWithTimeout(
@@ -156,7 +191,7 @@ export async function probeBridgeHealth(config: BridgeConfig): Promise<BridgeHea
     try {
       const res = await fetchJsonWithTimeout(
         `${baseUrl}${path}`,
-        { method: 'GET', headers: { Accept: 'application/json' } },
+        { method: 'GET', headers: buildBridgeHeaders(config) },
         config.timeoutMs,
       );
       const latencyMs = Number((performance.now() - start).toFixed(1));
@@ -208,10 +243,7 @@ async function runWithBridgeFallback<T>(
         `${baseUrl}${endpointPath}`,
         {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
+          headers: buildBridgeHeaders(config, true),
           body: JSON.stringify(payload),
         },
         config.timeoutMs,
@@ -467,10 +499,7 @@ export async function executeContractEndpoint(
         `${baseUrl}${endpointMeta.path}`,
         {
           method: endpointMeta.method,
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
+          headers: buildBridgeHeaders(config, true),
           body: JSON.stringify(parsed),
         },
         config.timeoutMs,

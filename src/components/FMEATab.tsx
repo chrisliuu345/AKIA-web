@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ArrowUpDown, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, ArrowUpDown, Download, FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
 import {
   calcRpn,
   createDefaultFmea,
@@ -14,6 +14,7 @@ import {
   runFmeaControlPlanContract,
   type BridgeConfig,
 } from '../api/akiaClient';
+import { exportRecordsToCsv, exportRecordsToExcel } from '../lib/reportExporter';
 import { NumberInput } from './NumberInput';
 
 interface FMEATabProps {
@@ -92,12 +93,65 @@ export const FMEATab: React.FC<FMEATabProps> = ({
                 : 'Auto-linked from high-risk FMEA rows (FMEA → CP chain)'}
             </p>
           </div>
-          <button
-            onClick={handleGenerateCP}
-            className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
-          >
-            <span>{lang === 'zh' ? `从 FMEA 重新同步 (RPN ≥ ${rpnThreshold})` : `Sync from FMEA (RPN ≥ ${rpnThreshold})`}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {controlPlan.length > 0 && (
+              <>
+                <button
+                  onClick={() =>
+                    exportRecordsToExcel(
+                      controlPlan.map((r) => ({
+                        Op_No: r.opNo,
+                        Process: r.processName,
+                        Characteristic: r.characteristic,
+                        Specification: r.specLimit,
+                        Evaluation: r.evaluationMethod,
+                        Sample: r.sampleSize,
+                        Frequency: r.frequency,
+                        Control_Method: r.controlMethod,
+                        Reaction_Plan: r.reactionPlan,
+                        Source_RPN: r.sourceRpn,
+                      })),
+                      'Control_Plan',
+                      'akia_control_plan',
+                    )
+                  }
+                  className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-2.5 py-2 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#3E9B68]" />
+                  <span>Excel</span>
+                </button>
+                <button
+                  onClick={() =>
+                    exportRecordsToCsv(
+                      controlPlan.map((r) => ({
+                        Op_No: r.opNo,
+                        Process: r.processName,
+                        Characteristic: r.characteristic,
+                        Specification: r.specLimit,
+                        Evaluation: r.evaluationMethod,
+                        Sample: r.sampleSize,
+                        Frequency: r.frequency,
+                        Control_Method: r.controlMethod,
+                        Reaction_Plan: r.reactionPlan,
+                        Source_RPN: r.sourceRpn,
+                      })),
+                      'akia_control_plan',
+                    )
+                  }
+                  className="akia-btn-secondary flex items-center gap-1 rounded-[9px] border border-[#333333] bg-[#1C1C1C] px-2.5 py-2 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:text-[#EDEDED]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>CSV</span>
+                </button>
+              </>
+            )}
+            <button
+              onClick={handleGenerateCP}
+              className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            >
+              <span>{lang === 'zh' ? `从 FMEA 重新同步 (RPN ≥ ${rpnThreshold})` : `Sync from FMEA (RPN ≥ ${rpnThreshold})`}</span>
+            </button>
+          </div>
         </div>
 
         {controlPlan.length === 0 ? (
@@ -186,6 +240,59 @@ export const FMEATab: React.FC<FMEATabProps> = ({
           >
             <Plus className="h-3.5 w-3.5" />
             {lang === 'zh' ? '添加条目' : 'Add Item'}
+          </button>
+          <button
+            onClick={() =>
+              exportRecordsToExcel(
+                items.map((it) => ({
+                  Function: it.function,
+                  Failure_Mode: it.failureMode,
+                  Effect: it.effect,
+                  S: it.severity,
+                  Cause: it.cause,
+                  O: it.occurrence,
+                  Control: it.control,
+                  D: it.detection,
+                  RPN: calcRpn(it),
+                  Action: it.recommendedAction,
+                  Owner: it.responsible,
+                  Status: it.actionStatus,
+                })),
+                fmeaType.toUpperCase(),
+                `akia_${fmeaType}`,
+              )
+            }
+            className="akia-btn-secondary flex items-center gap-1 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-2.5 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
+            title={lang === 'zh' ? '导出 FMEA Excel (.xlsx)' : 'Export FMEA Excel (.xlsx)'}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#3E9B68]" />
+            <span>Excel</span>
+          </button>
+          <button
+            onClick={() =>
+              exportRecordsToCsv(
+                items.map((it) => ({
+                  Function: it.function,
+                  Failure_Mode: it.failureMode,
+                  Effect: it.effect,
+                  S: it.severity,
+                  Cause: it.cause,
+                  O: it.occurrence,
+                  Control: it.control,
+                  D: it.detection,
+                  RPN: calcRpn(it),
+                  Action: it.recommendedAction,
+                  Owner: it.responsible,
+                  Status: it.actionStatus,
+                })),
+                `akia_${fmeaType}`,
+              )
+            }
+            className="akia-btn-secondary flex items-center gap-1 rounded-[9px] border border-[#333333] bg-[#1C1C1C] px-2.5 py-1.5 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:text-[#EDEDED]"
+            title={lang === 'zh' ? '导出 FMEA CSV' : 'Export FMEA CSV'}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>CSV</span>
           </button>
           <div className="flex items-center gap-1.5">
             <NumberInput

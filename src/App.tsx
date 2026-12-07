@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Cpu, Download, FileSpreadsheet, Server, Upload } from 'lucide-react';
+import { Cpu, Download, FileSpreadsheet, Lock, Monitor, Server, Upload } from 'lucide-react';
 import type * as XLSX from 'xlsx';
 import { analyzeNormalCapability, type CapabilityResult } from './analysis/capability';
 import {
@@ -57,8 +57,35 @@ import {
 
 const RECENT_STORAGE_KEY = 'akia_recent_datasets_v1';
 const LANG_STORAGE_KEY = 'akia_web_lang_v1';
+const VALID_TABS: TabKey[] = [
+  'home',
+  'spc',
+  'capability',
+  'oee',
+  'line_balance',
+  'fmea',
+  'control_plan',
+  'live_monitor',
+  'dashboard',
+  'web_adapter',
+];
+
+function parseInitialUrlOptions(): { tab: TabKey; kiosk: boolean; readOnly: boolean } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tvFlag = params.get('tv') === '1' || params.get('mode') === 'tv';
+    const roFlag = params.get('readonly') === '1' || params.get('ro') === '1';
+    const rawTab = params.get('tab') as TabKey | null;
+    const tab: TabKey =
+      rawTab && VALID_TABS.includes(rawTab) ? rawTab : tvFlag ? 'live_monitor' : 'web_adapter';
+    return { tab, kiosk: tvFlag, readOnly: roFlag };
+  } catch {
+    return { tab: 'web_adapter', kiosk: false, readOnly: false };
+  }
+}
 
 export default function App() {
+  const initialOpts = parseInitialUrlOptions();
   const [lang, setLang] = useState<'zh' | 'en'>(() => {
     try {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -67,7 +94,9 @@ export default function App() {
       return 'zh';
     }
   });
-  const [activeTab, setActiveTab] = useState<TabKey>('web_adapter');
+  const [activeTab, setActiveTab] = useState<TabKey>(initialOpts.tab);
+  const [kioskMode, setKioskMode] = useState<boolean>(initialOpts.kiosk);
+  const [readOnlyMode, setReadOnlyMode] = useState<boolean>(initialOpts.readOnly);
   const [table, setTable] = useState<DataTable>(() => createSampleQualityDataset());
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [oeeResources, setOeeResources] = useState<ResourceRow[]>(() => createSampleOEEResources());
@@ -158,6 +187,35 @@ export default function App() {
       // ignore storage restrictions
     }
   }, [lang]);
+
+  // Allow Esc key to cleanly exit TV Kiosk mode
+  useEffect(() => {
+    if (!kioskMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setKioskMode(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [kioskMode]);
+
+  const handleToggleKiosk = useCallback(() => {
+    setKioskMode((prev) => {
+      const next = !prev;
+      if (next) {
+        document.documentElement.requestFullscreen?.().catch(() => {
+          // Gracefully keep borderless kiosk layout even when fullscreen API is blocked in iframes
+        });
+      } else if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      return next;
+    });
+  }, []);
 
   // Pre-compute initial SPC & Capability on sample data so Smart Diagnosis works immediately
   useEffect(() => {
@@ -285,19 +343,21 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#141414] text-[#EDEDED]">
-      <Sidebar
-        activeTab={activeTab}
-        onNavigate={setActiveTab}
-        onOpenDiagnosis={handleOpenDiagnosis}
-        history={history}
-        onClearHistory={() => setHistory([])}
-        lang={lang}
-        onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
-      />
+      {!kioskMode && (
+        <Sidebar
+          activeTab={activeTab}
+          onNavigate={setActiveTab}
+          onOpenDiagnosis={handleOpenDiagnosis}
+          history={history}
+          onClearHistory={() => setHistory([])}
+          lang={lang}
+          onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+        />
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Compact Workspace Topbar (shown outside Welcome Page) */}
-        {activeTab !== 'home' && activeTab !== 'live_monitor' && (
+        {/* Compact Workspace Topbar (shown outside Welcome Page, Live Monitor & TV Kiosk) */}
+        {!kioskMode && activeTab !== 'home' && activeTab !== 'live_monitor' && (
           <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#2A2A2A] bg-[#181818] px-4">
             <div className="flex min-w-0 items-center gap-2 text-xs">
               <FileSpreadsheet className="h-4 w-4 shrink-0 text-[#8EABEA]" />
@@ -321,6 +381,25 @@ export default function App() {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              {readOnlyMode && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#C4922A]/40 bg-[#C4922A]/12 px-2 py-1 text-[11px] text-[#E5B85C]">
+                  <Lock className="h-3 w-3" />
+                  <span>{lang === 'zh' ? '只读' : 'Read-Only'}</span>
+                </span>
+              )}
+
+              <button
+                onClick={() => {
+                  setActiveTab('live_monitor');
+                  handleToggleKiosk();
+                }}
+                className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                title={lang === 'zh' ? '进入车间大屏实时看板' : 'Open Shop-Floor TV Kiosk'}
+              >
+                <Monitor className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                <span className="hidden lg:inline">{lang === 'zh' ? '大屏看板' : 'TV Board'}</span>
+              </button>
+
               <button
                 onClick={() => setBridgeModalOpen(true)}
                 className={`akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
@@ -355,48 +434,52 @@ export default function App() {
                 <span className="hidden sm:inline">{lang === 'zh' ? '导出快照' : 'Snapshot'}</span>
               </button>
 
-              <input
-                ref={snapshotUploadRef}
-                type="file"
-                accept=".json,.akia-web.json"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) {
-                    void handleImportSnapshotFile(f);
-                    e.target.value = '';
-                  }
-                }}
-              />
-              <button
-                onClick={() => snapshotUploadRef.current?.click()}
-                className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
-                title={lang === 'zh' ? '导入 .akia-web.json 工作区快照' : 'Import .akia-web.json snapshot'}
-              >
-                <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
-                <span className="hidden md:inline">{lang === 'zh' ? '导入快照' : 'Restore'}</span>
-              </button>
+              {!readOnlyMode && (
+                <>
+                  <input
+                    ref={snapshotUploadRef}
+                    type="file"
+                    accept=".json,.akia-web.json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        void handleImportSnapshotFile(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    onClick={() => snapshotUploadRef.current?.click()}
+                    className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                    title={lang === 'zh' ? '导入 .akia-web.json 工作区快照' : 'Import .akia-web.json snapshot'}
+                  >
+                    <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                    <span className="hidden md:inline">{lang === 'zh' ? '导入快照' : 'Restore'}</span>
+                  </button>
 
-              <input
-                ref={topUploadRef}
-                type="file"
-                accept=".xlsx,.xls,.xlsm,.csv"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) {
-                    handleUploadFile(f);
-                    e.target.value = '';
-                  }
-                }}
-              />
-              <button
-                onClick={() => topUploadRef.current?.click()}
-                className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
-              >
-                <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
-                <span>{lang === 'zh' ? '导入 Excel/CSV' : 'Import Sheet'}</span>
-              </button>
+                  <input
+                    ref={topUploadRef}
+                    type="file"
+                    accept=".xlsx,.xls,.xlsm,.csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        handleUploadFile(f);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    onClick={() => topUploadRef.current?.click()}
+                    className="akia-btn-secondary flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                  >
+                    <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                    <span>{lang === 'zh' ? '导入 Excel/CSV' : 'Import Sheet'}</span>
+                  </button>
+                </>
+              )}
             </div>
           </header>
         )}
@@ -497,7 +580,18 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'live_monitor' && <LiveMonitorTab lang={lang} />}
+          {activeTab === 'live_monitor' && (
+            <LiveMonitorTab
+              lang={lang}
+              bridgeConfig={bridgeConfig}
+              kioskMode={kioskMode}
+              onToggleKiosk={handleToggleKiosk}
+              readOnlyMode={readOnlyMode}
+              onToggleReadOnly={() => setReadOnlyMode((r) => !r)}
+              onOpenBridgeSettings={() => setBridgeModalOpen(true)}
+              onNotify={showToast}
+            />
+          )}
 
           {activeTab === 'dashboard' && (
             <DashboardTab
@@ -505,9 +599,13 @@ export default function App() {
               spcResult={spcResult}
               capResult={capResult}
               oeeResult={oeeResult}
+              oeeResources={oeeResources}
               lbResult={lbResult}
+              lineProcesses={lineProcesses}
               fmeaItems={fmeaItems}
+              controlPlan={controlPlan}
               onNavigate={setActiveTab}
+              onNotify={showToast}
               lang={lang}
             />
           )}

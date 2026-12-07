@@ -3,6 +3,9 @@ import {
   CheckCircle2,
   Cpu,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   RefreshCw,
   Server,
   Upload,
@@ -43,8 +46,11 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
 }) => {
   const [mode, setMode] = useState(config.mode);
   const [baseUrl, setBaseUrl] = useState(config.baseUrl);
+  const [wsPath, setWsPath] = useState(config.wsPath || DEFAULT_BRIDGE_CONFIG.wsPath || '/ws/live');
   const [timeoutMs, setTimeoutMs] = useState(config.timeoutMs);
   const [autoFallback, setAutoFallback] = useState(config.autoFallback);
+  const [accessToken, setAccessToken] = useState(config.accessToken ?? '');
+  const [showToken, setShowToken] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [probing, setProbing] = useState(false);
 
@@ -52,8 +58,11 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
     if (!open) return;
     setMode(config.mode);
     setBaseUrl(config.baseUrl);
+    setWsPath(config.wsPath || DEFAULT_BRIDGE_CONFIG.wsPath || '/ws/live');
     setTimeoutMs(config.timeoutMs);
     setAutoFallback(config.autoFallback);
+    setAccessToken(config.accessToken ?? '');
+    setShowToken(false);
     setUrlError(null);
   }, [open, config]);
 
@@ -66,8 +75,10 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
       return {
         mode,
         baseUrl: normalized,
+        wsPath: wsPath.trim() ? (wsPath.trim().startsWith('/') ? wsPath.trim() : `/${wsPath.trim()}`) : '/ws/live',
         timeoutMs: Math.max(500, Math.min(30000, Number(timeoutMs) || 4000)),
         autoFallback,
+        accessToken: accessToken.trim(),
       };
     } catch (err: any) {
       setUrlError(err?.message ?? 'Invalid URL');
@@ -97,8 +108,10 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
   const handleReset = () => {
     setMode(DEFAULT_BRIDGE_CONFIG.mode);
     setBaseUrl(DEFAULT_BRIDGE_CONFIG.baseUrl);
+    setWsPath(DEFAULT_BRIDGE_CONFIG.wsPath ?? '/ws/live');
     setTimeoutMs(DEFAULT_BRIDGE_CONFIG.timeoutMs);
     setAutoFallback(DEFAULT_BRIDGE_CONFIG.autoFallback);
+    setAccessToken('');
     setUrlError(null);
   };
 
@@ -206,6 +219,48 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
                   value={timeoutMs}
                   onValueChange={(v) => setTimeoutMs(Number(v) || 4000)}
                 />
+              </div>
+            </div>
+
+            {/* WebSocket path & Optional LAN Access Token */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs text-[#A3A3A3]">
+                  {lang === 'zh' ? 'WebSocket 实时总线路径' : 'WebSocket Stream Path'}
+                </label>
+                <input
+                  type="text"
+                  value={wsPath}
+                  onChange={(e) => setWsPath(e.target.value)}
+                  placeholder="/ws/live"
+                  className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-1.5 font-mono text-xs text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-xs text-[#A3A3A3]">
+                  <KeyRound className="h-3 w-3 text-[#737373]" />
+                  <span>
+                    {lang === 'zh' ? '局域网访问令牌（可选）' : 'LAN Access Token (Optional)'}
+                  </span>
+                </label>
+                <div className="flex items-center overflow-hidden rounded-lg border border-[#333333] bg-[#101010] focus-within:border-[#4F73DC]">
+                  <input
+                    type={showToken ? 'text' : 'password'}
+                    value={accessToken}
+                    onChange={(e) => setAccessToken(e.target.value)}
+                    placeholder={lang === 'zh' ? '无账号模式可留空' : 'Leave blank if open'}
+                    autoComplete="off"
+                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 font-mono text-xs text-[#EDEDED] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowToken((s) => !s)}
+                    className="px-2 py-1.5 text-[#737373] hover:text-[#EDEDED]"
+                    aria-label={showToken ? 'Hide token' : 'Show token'}
+                  >
+                    {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
               </div>
             </div>
 

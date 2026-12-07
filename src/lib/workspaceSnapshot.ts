@@ -56,7 +56,13 @@ export function buildWorkspaceSnapshot(state: SnapshotSourceState): WorkspaceSna
     })),
     fmea_items: state.fmeaItems.map((it) => ({ ...it })),
     control_plan: state.controlPlan.map((cp) => ({ ...cp })),
-    bridge_config: { ...state.bridgeConfig },
+    bridge_config: {
+      mode: state.bridgeConfig.mode,
+      baseUrl: state.bridgeConfig.baseUrl,
+      wsPath: state.bridgeConfig.wsPath || DEFAULT_BRIDGE_CONFIG.wsPath,
+      timeoutMs: state.bridgeConfig.timeoutMs,
+      autoFallback: state.bridgeConfig.autoFallback,
+    },
   };
 }
 
@@ -232,6 +238,7 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
         baseUrl: validateBridgeUrl(
           toSafeString(parsed.bridge_config.baseUrl, DEFAULT_BRIDGE_CONFIG.baseUrl),
         ),
+        wsPath: toSafeString(parsed.bridge_config.wsPath, DEFAULT_BRIDGE_CONFIG.wsPath) || '/ws/live',
         timeoutMs: Math.max(
           500,
           Math.min(30000, Math.round(toFiniteNumber(parsed.bridge_config.timeoutMs, 4000))),

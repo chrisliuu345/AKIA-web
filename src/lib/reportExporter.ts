@@ -1,0 +1,652 @@
+import * as XLSX from 'xlsx';
+import { APP_VERSION } from '../analysis/constants';
+import type { CapabilityResult } from '../analysis/capability';
+import { calcRpn, getFmeaStats, type ControlPlanRow, type FMEAItem } from '../analysis/fmea';
+import type { LineBalanceResult, OEEResult, ProcessStep, ResourceRow } from '../analysis/ie';
+import type { SPCResult } from '../analysis/spc';
+import type { DataTable } from './dataLoader';
+
+export interface QualityReportPayload {
+  lang: 'zh' | 'en';
+  table: DataTable;
+  spcResult: SPCResult | null;
+  capResult: CapabilityResult | null;
+  oeeResult: OEEResult | null;
+  oeeResources: ResourceRow[];
+  lbResult: LineBalanceResult | null;
+  lineProcesses: ProcessStep[];
+  fmeaItems: FMEAItem[];
+  controlPlan: ControlPlanRow[];
+}
+
+export function escapeHtml(input: unknown): string {
+  return String(input ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function makeTimestamp(): string {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+    '-',
+    String(now.getHours()).padStart(2, '0'),
+    String(now.getMinutes()).padStart(2, '0'),
+  ].join('');
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Generates a self-contained, XSS-safe, print-ready A4 HTML quality & IE summary report.
+ */
+export function buildPrintableReportHtml(data: QualityReportPayload): string {
+  const { lang, table, spcResult, capResult, oeeResult, lbResult, fmeaItems, controlPlan } = data;
+  const zh = lang === 'zh';
+  const generatedAt = new Date().toLocaleString(zh ? 'zh-CN' : 'en-US', { hour12: false });
+  const fmeaStats = getFmeaStats(fmeaItems);
+
+  const spcBadge = spcResult
+    ? spcResult.summary.inControl
+      ? `<span class="badge ok">${zh ? '统计受控' : 'In Control'}</span>`
+      : `<span class="badge bad">${zh ? `${spcResult.summary.totalViolations} 处判异` : `${spcResult.summary.totalViolations} Violations`}</span>`
+    : `<span class="badge muted">—</span>`;
+
+  const spcViolRows =
+    spcResult && spcResult.primaryChart.violations.length > 0
+      ? spcResult.primaryChart.violations
+          .slice(0, 25)
+          .map(
+            (v) => `<tr>
+              <td class="num">#${v.point}</td>
+              <td class="num">${escapeHtml(Number.isFinite(v.value) ? v.value.toFixed(4) : '—')}</td>
+              <td>Rule ${escapeHtml(v.rule)}</td>
+              <td>${escapeHtml(zh ? v.descZh : v.descEn)}</td>
+            </tr>`,
+          )
+          .join('')
+      : `<tr><td colspan="4" class="empty">${zh ? '未检出 Nelson 判异点' : 'No Nelson rule violations detected'}</td></tr>`;
+
+  const fmeaRows = fmeaItems
+    .slice()
+    .sort((a, b) => calcRpn(b) - calcRpn(a))
+    .map((it) => {
+      const rpn = calcRpn(it);
+      const cls = rpn >= 100 ? 'bad' : rpn >= 50 ? 'warn' : 'ok';
+      return `<tr>
+        <td>${escapeHtml(it.function)}</td>
+        <td>${escapeHtml(it.failureMode)}</td>
+        <td>${escapeHtml(it.effect)}</td>
+        <td class="num">${it.severity}</td>
+        <td class="num">${it.occurrence}</td>
+        <td class="num">${it.detection}</td>
+        <td class="num"><span class="badge ${cls}">${rpn}</span></td>
+        <td>${escapeHtml(it.recommendedAction)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const cpRows = controlPlan
+    .map(
+      (cp) => `<tr>
+        <td class="num">${escapeHtml(cp.opNo)}</td>
+        <td>${escapeHtml(cp.processName)}</td>
+        <td>${escapeHtml(cp.characteristic)}</td>
+        <td>${escapeHtml(cp.evaluationMethod)}</td>
+        <td>${escapeHtml(cp.sampleSize)} / ${escapeHtml(cp.frequency)}</td>
+        <td>${escapeHtml(cp.controlMethod)}</td>
+        <td>${escapeHtml(cp.reactionPlan)}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const oeeGroupRows = oeeResult?.buckets?.length
+    ? oeeResult.buckets
+        .map(
+          (m) => `<tr>
+            <td>${escapeHtml(m.label)}</td>
+            <td class="num">${(m.availability * 100).toFixed(1)}%</td>
+            <td class="num">${((m.performance ?? 1) * 100).toFixed(1)}%</td>
+            <td class="num">${((m.quality ?? 1) * 100).toFixed(1)}%</td>
+            <td class="num"><strong>${(m.oee * 100).toFixed(1)}%</strong></td>
+            <td>${escapeHtml(zh ? m.gradeZh : m.gradeEn)}</td>
+          </tr>`,
+        )
+        .join('')
+    : '';
+
+  return `<!DOCTYPE html>
+<html lang="${zh ? 'zh-CN' : 'en'}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(zh ? 'AKIA 质量与工业工程分析汇总报告' : 'AKIA Quality & IE Analysis Summary Report')}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #ffffff;
+      color: #171717;
+      font-family: "Inter", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .page { max-width: 960px; margin: 0 auto; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      border-bottom: 2px solid #171717;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+    .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+    .header .sub { color: #525252; font-size: 11px; margin-top: 4px; }
+    .meta { text-align: right; font-size: 11px; color: #525252; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      border: 1px solid #d4d4d4;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fafafa;
+    }
+    .kpi .k { font-size: 10.5px; color: #525252; }
+    .kpi .v { font-size: 18px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    section { margin-bottom: 20px; page-break-inside: avoid; }
+    h2 {
+      font-size: 13.5px;
+      font-weight: 700;
+      margin: 0 0 8px 0;
+      padding-left: 8px;
+      border-left: 3px solid #4f73dc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    th, td {
+      border: 1px solid #e5e5e5;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f5f5f5; font-weight: 600; color: #404040; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .empty { text-align: center; color: #737373; padding: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .badge.ok { background: #e8f5ee; color: #1f6e43; border: 1px solid #b8e0c9; }
+    .badge.warn { background: #fdf4e3; color: #8c6112; border: 1px solid #f0d7a3; }
+    .badge.bad { background: #fdecec; color: #b91c1c; border: 1px solid #f5bcbc; }
+    .badge.muted { background: #f5f5f5; color: #737373; border: 1px solid #e5e5e5; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .footer {
+      margin-top: 24px;
+      padding-top: 10px;
+      border-top: 1px solid #e5e5e5;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #737373;
+    }
+    @media print {
+      body { padding: 0; }
+      .page { max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1>${escapeHtml(zh ? 'AKIA 质量与工业工程分析汇总报告' : 'AKIA Quality & IE Analysis Summary Report')}</h1>
+        <div class="sub">${escapeHtml(zh ? '数据集' : 'Dataset')}: ${escapeHtml(table.name)} (${table.rows.length} × ${table.columns.length})</div>
+      </div>
+      <div class="meta">
+        <div>AKIA-web v${escapeHtml(APP_VERSION)}</div>
+        <div>${escapeHtml(zh ? '生成时间' : 'Generated')}: ${escapeHtml(generatedAt)}</div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="k">${escapeHtml(zh ? 'SPC 判异点' : 'SPC Violations')}</div>
+        <div class="v">${spcResult ? spcResult.summary.totalViolations : '—'}</div>
+      </div>
+      <div class="kpi">
+        <div class="k">${escapeHtml(zh ? '过程能力 Cpk' : 'Capability Cpk')}</div>
+        <div class="v">${capResult?.cpk != null ? capResult.cpk.toFixed(3) : '—'}</div>
+      </div>
+      <div class="kpi">
+        <div class="k">${escapeHtml(zh ? '综合 OEE' : 'Overall OEE')}</div>
+        <div class="v">${oeeResult?.overall ? `${(oeeResult.overall.oee * 100).toFixed(1)}%` : '—'}</div>
+      </div>
+      <div class="kpi">
+        <div class="k">${escapeHtml(zh ? '平衡后平衡率' : 'Line Balance')}</div>
+        <div class="v">${lbResult && !lbResult.error ? `${(lbResult.balanced.balanceRate * 100).toFixed(1)}%` : '—'}</div>
+      </div>
+      <div class="kpi">
+        <div class="k">${escapeHtml(zh ? 'FMEA 高风险' : 'High-Risk FMEA')}</div>
+        <div class="v">${fmeaStats.high} / ${fmeaStats.total}</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <section>
+        <h2>${escapeHtml(zh ? '1. 统计过程控制 (SPC)' : '1. Statistical Process Control (SPC)')} ${spcBadge}</h2>
+        ${
+          spcResult
+            ? `<table>
+                <tr><th>${zh ? '控制图类型' : 'Chart Type'}</th><td class="num">${escapeHtml(spcResult.chartType)}</td><th>CL</th><td class="num">${spcResult.summary.centerLine.toFixed(4)}</td></tr>
+                <tr><th>UCL</th><td class="num">${spcResult.primaryChart.ucl.toFixed(4)}</td><th>LCL</th><td class="num">${spcResult.primaryChart.lcl.toFixed(4)}</td></tr>
+                <tr><th>σ̂</th><td class="num">${spcResult.summary.sigmaHat.toFixed(4)}</td><th>${zh ? '样本组数' : 'Points'}</th><td class="num">${spcResult.primaryChart.data.length}</td></tr>
+              </table>`
+            : `<div class="empty">${zh ? '未运行 SPC 分析' : 'SPC not executed'}</div>`
+        }
+      </section>
+
+      <section>
+        <h2>${escapeHtml(zh ? '2. 过程能力分析 (Capability)' : '2. Process Capability')}</h2>
+        ${
+          capResult
+            ? `<table>
+                <tr><th>Cp / Cpk</th><td class="num">${capResult.cp?.toFixed(3) ?? '—'} / <strong>${capResult.cpk?.toFixed(3) ?? '—'}</strong></td><th>Pp / Ppk</th><td class="num">${capResult.pp?.toFixed(3) ?? '—'} / ${capResult.ppk?.toFixed(3) ?? '—'}</td></tr>
+                <tr><th>Cpm / σ</th><td class="num">${capResult.cpm?.toFixed(3) ?? '—'} / ${capResult.sigmaLevel != null ? `${capResult.sigmaLevel.toFixed(2)}σ` : '—'}</td><th>${zh ? '能力等级' : 'Grade'}</th><td class="num">${escapeHtml(capResult.grade)} (${escapeHtml(zh ? capResult.gradeLabelZh : capResult.gradeLabelEn)})</td></tr>
+                <tr><th>${zh ? '总 PPM' : 'Total PPM'}</th><td class="num">${capResult.ppmTotal.toFixed(1)}</td><th>${zh ? '预期良率' : 'Expected Yield'}</th><td class="num">${capResult.expectedYieldOverall.toFixed(2)}%</td></tr>
+              </table>`
+            : `<div class="empty">${zh ? '未运行过程能力分析' : 'Capability not executed'}</div>`
+        }
+      </section>
+    </div>
+
+    <section>
+      <h2>${escapeHtml(zh ? '3. SPC Nelson 判异明细' : '3. SPC Nelson Rule Violations')}</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:70px">${zh ? '点序' : 'Point'}</th>
+            <th style="width:100px">${zh ? '观测值' : 'Value'}</th>
+            <th style="width:90px">${zh ? '规则' : 'Rule'}</th>
+            <th>${zh ? '判异描述' : 'Description'}</th>
+          </tr>
+        </thead>
+        <tbody>${spcViolRows}</tbody>
+      </table>
+    </section>
+
+    <div class="two-col">
+      <section>
+        <h2>${escapeHtml(zh ? '4. 设备综合效率 (OEE)' : '4. Equipment OEE')}</h2>
+        ${
+          oeeResult?.overall
+            ? `<table>
+                <thead>
+                  <tr>
+                    <th>${zh ? '分组' : 'Group'}</th>
+                    <th class="num">A</th>
+                    <th class="num">P</th>
+                    <th class="num">Q</th>
+                    <th class="num">OEE</th>
+                    <th>${zh ? '等级' : 'Grade'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>${zh ? '总计' : 'Overall'}</strong></td>
+                    <td class="num">${(oeeResult.overall.availability * 100).toFixed(1)}%</td>
+                    <td class="num">${((oeeResult.overall.performance ?? 1) * 100).toFixed(1)}%</td>
+                    <td class="num">${((oeeResult.overall.quality ?? 1) * 100).toFixed(1)}%</td>
+                    <td class="num"><strong>${(oeeResult.overall.oee * 100).toFixed(1)}%</strong></td>
+                    <td>${escapeHtml(zh ? oeeResult.overall.gradeZh : oeeResult.overall.gradeEn)}</td>
+                  </tr>
+                  ${oeeGroupRows}
+                </tbody>
+              </table>`
+            : `<div class="empty">${zh ? '暂无 OEE 数据' : 'No OEE data'}</div>`
+        }
+      </section>
+
+      <section>
+        <h2>${escapeHtml(zh ? '5. 生产线平衡优化' : '5. Line Balancing Optimization')}</h2>
+        ${
+          lbResult && !lbResult.error
+            ? `<table>
+                <tr><th>${zh ? '目标节拍 Takt' : 'Target Takt'}</th><td class="num">${lbResult.takt} s</td><th>${zh ? '瓶颈工序' : 'Bottleneck'}</th><td class="num">${escapeHtml(lbResult.current.bottleneckId)} (${lbResult.current.maxCt}s)</td></tr>
+                <tr><th>${zh ? '优化前工位 / 平衡率' : 'Before Stations / Rate'}</th><td class="num">${lbResult.current.stationCount} / ${(lbResult.current.balanceRate * 100).toFixed(1)}%</td><th>${zh ? '优化后工位 / 平衡率' : 'After Stations / Rate'}</th><td class="num"><strong>${lbResult.balanced.stationCount} / ${(lbResult.balanced.balanceRate * 100).toFixed(1)}%</strong></td></tr>
+                <tr><th>${zh ? '减少工位数' : 'Stations Saved'}</th><td class="num">${lbResult.balanced.stationsReduced}</td><th>${zh ? '总周期时间 ΣCT' : 'Total CT'}</th><td class="num">${lbResult.current.totalCt.toFixed(1)} s</td></tr>
+              </table>`
+            : `<div class="empty">${zh ? '暂无线平衡数据' : 'No line balance data'}</div>`
+        }
+      </section>
+    </div>
+
+    <section>
+      <h2>${escapeHtml(zh ? '6. FMEA 风险排序明细' : '6. FMEA Risk Priority Register')}</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>${zh ? '工序/功能' : 'Function'}</th>
+            <th>${zh ? '失效模式' : 'Failure Mode'}</th>
+            <th>${zh ? '后果' : 'Effect'}</th>
+            <th class="num">S</th>
+            <th class="num">O</th>
+            <th class="num">D</th>
+            <th class="num">RPN</th>
+            <th>${zh ? '建议措施' : 'Recommended Action'}</th>
+          </tr>
+        </thead>
+        <tbody>${fmeaRows || `<tr><td colspan="8" class="empty">—</td></tr>`}</tbody>
+      </table>
+    </section>
+
+    ${
+      controlPlan.length > 0
+        ? `<section>
+            <h2>${escapeHtml(zh ? '7. 过程控制计划 (Control Plan)' : '7. Process Control Plan')}</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:60px">${zh ? '工序号' : 'Op'}</th>
+                  <th>${zh ? '工序名称' : 'Process'}</th>
+                  <th>${zh ? '特性/失效点' : 'Characteristic'}</th>
+                  <th>${zh ? '检验方法' : 'Evaluation'}</th>
+                  <th>${zh ? '样本/频次' : 'Sample / Freq'}</th>
+                  <th>${zh ? '控制方法' : 'Control Method'}</th>
+                  <th>${zh ? '反应计划' : 'Reaction Plan'}</th>
+                </tr>
+              </thead>
+              <tbody>${cpRows}</tbody>
+            </table>
+          </section>`
+        : ''
+    }
+
+    <div class="footer">
+      <span>AKIA-web · Apache License 2.0 · Local-First Web Twin &amp; Extension</span>
+      <span>${escapeHtml(zh ? '支持浏览器打印另存为 PDF (A4)' : 'Print-ready A4 layout (Save as PDF via browser print)')}</span>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * Downloads the self-contained printable HTML quality report.
+ */
+export function downloadHtmlReport(data: QualityReportPayload): string {
+  const html = buildPrintableReportHtml(data);
+  const filename = `akia_quality_report_${makeTimestamp()}.html`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+/**
+ * Triggers browser print dialog (Save as PDF) via a sandboxed hidden iframe
+ * without invoking window.open.
+ */
+export function printQualityReportAsPdf(data: QualityReportPayload): void {
+  const html = buildPrintableReportHtml(data);
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.setAttribute('aria-hidden', 'true');
+
+  const cleanup = () => {
+    setTimeout(() => {
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    }, 1000);
+  };
+
+  iframe.onload = () => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } finally {
+      cleanup();
+    }
+  };
+
+  document.body.appendChild(iframe);
+  iframe.srcdoc = html;
+}
+
+/**
+ * Exports a standardized multi-sheet Excel (.xlsx) workbook bundling all active module tables.
+ */
+export function exportStandardWorkbook(data: QualityReportPayload): string {
+  const { table, spcResult, capResult, oeeResult, oeeResources, lbResult, lineProcesses, fmeaItems, controlPlan } =
+    data;
+  const wb = XLSX.utils.book_new();
+
+  // 1. Summary sheet
+  const summaryRows = [
+    { Module: 'Metadata', Metric: 'App Version', Value: `AKIA-web v${APP_VERSION}` },
+    { Module: 'Metadata', Metric: 'Dataset', Value: table.name },
+    { Module: 'Metadata', Metric: 'Rows x Columns', Value: `${table.rows.length} x ${table.columns.length}` },
+    {
+      Module: 'SPC',
+      Metric: 'Chart Type',
+      Value: spcResult ? spcResult.chartType : 'N/A',
+    },
+    {
+      Module: 'SPC',
+      Metric: 'In Control / Violations',
+      Value: spcResult ? `${spcResult.summary.inControl ? 'Yes' : 'No'} (${spcResult.summary.totalViolations})` : 'N/A',
+    },
+    {
+      Module: 'Capability',
+      Metric: 'Cp / Cpk',
+      Value: capResult ? `${capResult.cp?.toFixed(4) ?? '—'} / ${capResult.cpk?.toFixed(4) ?? '—'}` : 'N/A',
+    },
+    {
+      Module: 'Capability',
+      Metric: 'Pp / Ppk',
+      Value: capResult ? `${capResult.pp?.toFixed(4) ?? '—'} / ${capResult.ppk?.toFixed(4) ?? '—'}` : 'N/A',
+    },
+    {
+      Module: 'Capability',
+      Metric: 'Total PPM / Yield %',
+      Value: capResult ? `${capResult.ppmTotal.toFixed(1)} / ${capResult.expectedYieldOverall.toFixed(2)}%` : 'N/A',
+    },
+    {
+      Module: 'OEE',
+      Metric: 'Overall OEE %',
+      Value: oeeResult?.overall ? `${(oeeResult.overall.oee * 100).toFixed(2)}%` : 'N/A',
+    },
+    {
+      Module: 'LineBalance',
+      Metric: 'Before -> After Balance %',
+      Value:
+        lbResult && !lbResult.error
+          ? `${(lbResult.current.balanceRate * 100).toFixed(1)}% -> ${(lbResult.balanced.balanceRate * 100).toFixed(1)}%`
+          : 'N/A',
+    },
+    {
+      Module: 'FMEA',
+      Metric: 'High Risk / Total Items',
+      Value: `${getFmeaStats(fmeaItems).high} / ${fmeaItems.length}`,
+    },
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Summary');
+
+  // 2. Active Dataset
+  if (table.rows.length > 0) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(table.rows), 'Dataset');
+  }
+
+  // 3. SPC Violations
+  if (spcResult && spcResult.primaryChart.violations.length > 0) {
+    const violRows = spcResult.primaryChart.violations.map((v) => ({
+      Point: v.point,
+      Value: v.value,
+      Rule: `Rule ${v.rule}`,
+      Description_ZH: v.descZh,
+      Description_EN: v.descEn,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(violRows), 'SPC_Violations');
+  }
+
+  // 4. OEE Ledger
+  if (oeeResources.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        oeeResources.map((r) => ({
+          Equipment: r.name,
+          Group: r.group,
+          Shift: r.shift,
+          Available_h: r.availableTime,
+          Downtime_h: r.downtime,
+          Ideal_CT_s: r.idealCycleTime,
+          Total_Qty: r.totalQty,
+          Good_Qty: r.goodQty,
+        })),
+      ),
+      'OEE_Ledger',
+    );
+  }
+
+  // 5. Line Balance
+  if (lineProcesses.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        lineProcesses.map((p) => ({
+          Process_ID: p.processId,
+          Process_Name: p.processName,
+          Cycle_Time_s: p.cycleTime,
+          Predecessors: p.predecessors.join(', '),
+        })),
+      ),
+      'Line_Balance',
+    );
+  }
+
+  // 6. FMEA
+  if (fmeaItems.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        fmeaItems.map((it) => ({
+          Function: it.function,
+          Failure_Mode: it.failureMode,
+          Effect: it.effect,
+          Severity: it.severity,
+          Cause: it.cause,
+          Occurrence: it.occurrence,
+          Control: it.control,
+          Detection: it.detection,
+          RPN: calcRpn(it),
+          Recommended_Action: it.recommendedAction,
+          Responsible: it.responsible,
+          Status: it.actionStatus,
+        })),
+      ),
+      'FMEA',
+    );
+  }
+
+  // 7. Control Plan
+  if (controlPlan.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        controlPlan.map((cp) => ({
+          Op_No: cp.opNo,
+          Process: cp.processName,
+          Characteristic: cp.characteristic,
+          Specification: cp.specLimit,
+          Evaluation_Method: cp.evaluationMethod,
+          Sample_Size: cp.sampleSize,
+          Frequency: cp.frequency,
+          Control_Method: cp.controlMethod,
+          Reaction_Plan: cp.reactionPlan,
+          Source_RPN: cp.sourceRpn,
+        })),
+      ),
+      'Control_Plan',
+    );
+  }
+
+  const filename = `akia_quality_workbook_${makeTimestamp()}.xlsx`;
+  XLSX.writeFile(wb, filename);
+  return filename;
+}
+
+function escapeCsvCell(val: unknown): string {
+  const str = String(val ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Exports an array of flat records to UTF-8 BOM CSV for clean Excel opening.
+ */
+export function exportRecordsToCsv(rows: Record<string, unknown>[], baseFilename: string): string {
+  const filename = `${baseFilename}_${makeTimestamp()}.csv`;
+  if (rows.length === 0) {
+    triggerBlobDownload(new Blob(['\uFEFF'], { type: 'text/csv;charset=utf-8' }), filename);
+    return filename;
+  }
+  const headers = Object.keys(rows[0]);
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => headers.map((h) => escapeCsvCell(r[h])).join(',')),
+  ];
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+  triggerBlobDownload(blob, filename);
+  return filename;
+}
+
+/**
+ * Exports a single structured table to standardized .xlsx format.
+ */
+export function exportRecordsToExcel(
+  rows: Record<string, unknown>[],
+  sheetName: string,
+  baseFilename: string,
+): string {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  const filename = `${baseFilename}_${makeTimestamp()}.xlsx`;
+  XLSX.writeFile(wb, filename);
+  return filename;
+}

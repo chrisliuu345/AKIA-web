@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Download, FileSpreadsheet, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { analyzeOEE, type OEEResult, type ResourceRow } from '../analysis/ie';
 import { OEE_GOOD, OEE_WORLD_CLASS } from '../analysis/constants';
 import {
@@ -9,6 +9,7 @@ import {
   type ExecutionMeta,
 } from '../api/akiaClient';
 import { createSampleOEEResources } from '../lib/dataLoader';
+import { exportRecordsToCsv, exportRecordsToExcel } from '../lib/reportExporter';
 import { NumberInput } from './NumberInput';
 
 interface OEETabProps {
@@ -86,6 +87,18 @@ export const OEETab: React.FC<OEETabProps> = ({
     return 'text-[#E00000]';
   };
 
+  const buildExportRows = () =>
+    resources.map((r) => ({
+      Equipment: r.name,
+      Group: r.group,
+      Shift: r.shift,
+      Available_h: r.availableTime,
+      Downtime_h: r.downtime,
+      Ideal_CT_s: r.idealCycleTime,
+      Total_Qty: r.totalQty,
+      Good_Qty: r.goodQty,
+    }));
+
   return (
     <div className="h-full overflow-y-auto p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -131,6 +144,22 @@ export const OEETab: React.FC<OEETabProps> = ({
           >
             <Plus className="h-3.5 w-3.5" />
             {lang === 'zh' ? '新增设备记录' : 'Add Row'}
+          </button>
+          <button
+            onClick={() => exportRecordsToExcel(buildExportRows(), 'OEE_Ledger', 'akia_oee_ledger')}
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-2.5 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
+            title={lang === 'zh' ? '导出标准化 Excel (.xlsx)' : 'Export Excel (.xlsx)'}
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#3E9B68]" />
+            <span>Excel</span>
+          </button>
+          <button
+            onClick={() => exportRecordsToCsv(buildExportRows(), 'akia_oee_ledger')}
+            className="akia-btn-secondary flex items-center gap-1 rounded-[9px] border border-[#333333] bg-[#1C1C1C] px-2.5 py-1.5 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:text-[#EDEDED]"
+            title={lang === 'zh' ? '导出 CSV 表格' : 'Export CSV'}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>CSV</span>
           </button>
           <button
             onClick={() => onChangeResources(createSampleOEEResources())}

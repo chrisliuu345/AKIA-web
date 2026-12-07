@@ -1,11 +1,16 @@
 import React from 'react';
-import { ArrowUpRight, Download, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Download, FileSpreadsheet, FileText, Printer, Sparkles } from 'lucide-react';
 import type { CapabilityResult } from '../analysis/capability';
-import type { FMEAItem } from '../analysis/fmea';
+import type { ControlPlanRow, FMEAItem } from '../analysis/fmea';
 import { getFmeaStats } from '../analysis/fmea';
-import type { LineBalanceResult, OEEResult } from '../analysis/ie';
+import type { LineBalanceResult, OEEResult, ProcessStep, ResourceRow } from '../analysis/ie';
 import type { SPCResult } from '../analysis/spc';
 import type { DataTable } from '../lib/dataLoader';
+import {
+  downloadHtmlReport,
+  exportStandardWorkbook,
+  printQualityReportAsPdf,
+} from '../lib/reportExporter';
 import type { TabKey } from './Sidebar';
 
 interface DashboardTabProps {
@@ -13,9 +18,13 @@ interface DashboardTabProps {
   spcResult: SPCResult | null;
   capResult: CapabilityResult | null;
   oeeResult: OEEResult | null;
+  oeeResources: ResourceRow[];
   lbResult: LineBalanceResult | null;
+  lineProcesses: ProcessStep[];
   fmeaItems: FMEAItem[];
+  controlPlan: ControlPlanRow[];
   onNavigate: (tab: TabKey) => void;
+  onNotify?: (msg: string) => void;
   lang: 'zh' | 'en';
 }
 
@@ -24,12 +33,46 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   spcResult,
   capResult,
   oeeResult,
+  oeeResources,
   lbResult,
+  lineProcesses,
   fmeaItems,
+  controlPlan,
   onNavigate,
+  onNotify,
   lang,
 }) => {
   const fmeaStats = getFmeaStats(fmeaItems);
+
+  const reportPayload = {
+    lang,
+    table,
+    spcResult,
+    capResult,
+    oeeResult,
+    oeeResources,
+    lbResult,
+    lineProcesses,
+    fmeaItems,
+    controlPlan,
+  };
+
+  const handlePrintPdf = () => {
+    printQualityReportAsPdf(reportPayload);
+    onNotify?.(
+      lang === 'zh' ? '已调起打印预览，可选择「另存为 PDF」' : 'Opened print dialog — select Save as PDF',
+    );
+  };
+
+  const handleExportHtml = () => {
+    const filename = downloadHtmlReport(reportPayload);
+    onNotify?.(lang === 'zh' ? `已导出 HTML 质量汇总报告 ${filename}` : `Exported HTML report ${filename}`);
+  };
+
+  const handleExportExcel = () => {
+    const filename = exportStandardWorkbook(reportPayload);
+    onNotify?.(lang === 'zh' ? `已导出标准化多表工作簿 ${filename}` : `Exported Excel workbook ${filename}`);
+  };
 
   const exportFullReport = () => {
     const payload = {
@@ -49,6 +92,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     a.download = `akia_summary_report_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onNotify?.(lang === 'zh' ? '已导出 JSON 汇总报告' : 'Exported JSON summary report');
   };
 
   // Automatic smart diagnostic findings
@@ -132,13 +176,36 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
             {lang === 'zh' ? '行' : 'rows'})
           </p>
         </div>
-        <button
-          onClick={exportFullReport}
-          className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
-        >
-          <Download className="h-3.5 w-3.5" />
-          {lang === 'zh' ? '导出汇总报告 (JSON)' : 'Export Report (JSON)'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handlePrintPdf}
+            className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3.5 py-2 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>{lang === 'zh' ? '打印 / PDF 报告' : 'Print / PDF'}</span>
+          </button>
+          <button
+            onClick={handleExportHtml}
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-2 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
+          >
+            <FileText className="h-3.5 w-3.5 text-[#8EABEA]" />
+            <span>{lang === 'zh' ? '导出 HTML' : 'HTML Report'}</span>
+          </button>
+          <button
+            onClick={handleExportExcel}
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#3A3A3A] bg-[#242424] px-3 py-2 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E]"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#3E9B68]" />
+            <span>{lang === 'zh' ? '导出 Excel (.xlsx)' : 'Excel (.xlsx)'}</span>
+          </button>
+          <button
+            onClick={exportFullReport}
+            className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#333333] bg-[#1C1C1C] px-3 py-2 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:bg-[#242424] hover:text-[#EDEDED]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>JSON</span>
+          </button>
+        </div>
       </div>
 
       {/* Top KPI Cards */}
