@@ -3,13 +3,17 @@ import { ArrowRight, ArrowUpDown, Plus, Trash2 } from 'lucide-react';
 import {
   calcRpn,
   createDefaultFmea,
-  generateControlPlanRows,
   getFmeaStats,
   getRiskLevel,
   type ControlPlanRow,
   type FMEAItem,
 } from '../analysis/fmea';
 import { RPN_HIGH } from '../analysis/constants';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  runFmeaControlPlanContract,
+  type BridgeConfig,
+} from '../api/akiaClient';
 
 interface FMEATabProps {
   modeView: 'fmea' | 'control_plan';
@@ -17,6 +21,7 @@ interface FMEATabProps {
   onChangeItems: (items: FMEAItem[]) => void;
   controlPlan: ControlPlanRow[];
   onGenerateControlPlan: (rows: ControlPlanRow[]) => void;
+  bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
 }
 
@@ -26,6 +31,7 @@ export const FMEATab: React.FC<FMEATabProps> = ({
   onChangeItems,
   controlPlan,
   onGenerateControlPlan,
+  bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
 }) => {
   const [fmeaType, setFmeaType] = useState<'pfmea' | 'dfmea'>('pfmea');
@@ -66,8 +72,8 @@ export const FMEATab: React.FC<FMEATabProps> = ({
     onChangeItems(createDefaultFmea(type));
   };
 
-  const handleGenerateCP = () => {
-    const rows = generateControlPlanRows(items, rpnThreshold);
+  const handleGenerateCP = async () => {
+    const { data: rows } = await runFmeaControlPlanContract({ items, rpnThreshold }, bridgeConfig);
     onGenerateControlPlan(rows);
   };
 

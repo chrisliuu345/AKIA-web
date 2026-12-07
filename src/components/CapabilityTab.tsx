@@ -1,16 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Play } from 'lucide-react';
-import { analyzeNormalCapability, type CapabilityResult } from '../analysis/capability';
+import type { CapabilityResult } from '../analysis/capability';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  runCapabilityContract,
+  type BridgeConfig,
+  type ExecutionMeta,
+} from '../api/akiaClient';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { CapabilityHistogramCanvas } from './CanvasCharts';
 
 interface CapabilityTabProps {
   table: DataTable;
+  bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onResult: (res: CapabilityResult, column: string) => void;
 }
 
-export const CapabilityTab: React.FC<CapabilityTabProps> = ({ table, lang, onResult }) => {
+export const CapabilityTab: React.FC<CapabilityTabProps> = ({
+  table,
+  bridgeConfig = DEFAULT_BRIDGE_CONFIG,
+  lang,
+  onResult,
+}) => {
   const defaultCol = table.numericColumns[0] ?? table.columns[0] ?? '';
   const [column, setColumn] = useState<string>(defaultCol);
   const [uslText, setUslText] = useState<string>('10.4');
@@ -18,6 +30,7 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({ table, lang, onRes
   const [targetText, setTargetText] = useState<string>('10.0');
   const [subgroupSize, setSubgroupSize] = useState<number>(5);
   const [result, setResult] = useState<CapabilityResult | null>(null);
+  const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,25 +40,37 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({ table, lang, onRes
     setColumn(nextCol);
   }, [table]);
 
-  const runAnalysis = (targetCol = column) => {
+  const runAnalysis = async (targetCol = column, isCancelled?: () => boolean) => {
     try {
       setError(null);
       const values = extractNumericSeries(table, targetCol);
       const usl = uslText.trim() !== '' && Number.isFinite(Number(uslText)) ? Number(uslText) : null;
       const lsl = lslText.trim() !== '' && Number.isFinite(Number(lslText)) ? Number(lslText) : null;
       const target = targetText.trim() !== '' && Number.isFinite(Number(targetText)) ? Number(targetText) : null;
-      const res = analyzeNormalCapability(values, usl, lsl, target, subgroupSize);
+      const { data: res, meta } = await runCapabilityContract(
+        { values, usl, lsl, target, subgroupSize },
+        bridgeConfig,
+      );
+      if (isCancelled?.()) return;
       setResult(res);
+      setExecMeta(meta);
       onResult(res, targetCol);
     } catch (err: any) {
+      if (isCancelled?.()) return;
       setResult(null);
+      setExecMeta(null);
       setError(err?.message ?? '过程能力分析失败');
     }
   };
 
   useEffect(() => {
-    if (column) runAnalysis(column);
-  }, [table, column]);
+    if (!column) return;
+    let cancelled = false;
+    void runAnalysis(column, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [table, column, bridgeConfig]);
 
   const gradeColor = (grade: string) => {
     if (grade === 'A+' || grade === 'A') return 'text-[#3E9B68] border-[#3E9B68]/40 bg-[#3E9B68]/10';
@@ -188,6 +213,11 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({ table, lang, onRes
                 </h3>
                 <div className="text-xs text-[#737373]">
                   USL {result.usl ?? '—'} · LSL {result.lsl ?? '—'} · Target {result.target ?? '—'}
+                  {execMeta && execMeta.source !== 'standalone' && (
+                    <span className="ml-2 font-mono text-[#8EABEA] tabular-nums">
+                      · {execMeta.source === 'bridge' ? 'FastAPI Bridge' : 'Bridge Fallback'} ({execMeta.durationMs}ms)
+                    </span>
+                  )}
                 </div>
               </div>
               <div className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${gradeColor(result.grade)}`}>

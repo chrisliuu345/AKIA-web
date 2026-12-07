@@ -14,7 +14,6 @@ import {
   buildDefaultPayload,
   computeEffortEstimate,
   DEFAULT_ESTIMATOR_OPTIONS,
-  executeSandboxContract,
   generateMarkdownPlan,
   generateOpenApiDraft,
   INITIAL_MIGRATION_MODULES,
@@ -27,6 +26,11 @@ import {
   type SandboxEndpointId,
   type WorkspaceLiveData,
 } from '../lib/webAdapterData';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  executeContractEndpoint,
+  type BridgeConfig,
+} from '../api/akiaClient';
 
 type SubView = 'roadmap' | 'sandbox' | 'matrix';
 
@@ -38,6 +42,7 @@ interface WebAdapterTabProps {
   onChangeEstimatorOpts: (next: EstimatorOptions) => void;
   sandboxDrafts: Partial<Record<SandboxEndpointId, string>>;
   onChangeSandboxDraft: (id: SandboxEndpointId, text: string) => void;
+  bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onNotify: (msg: string) => void;
 }
@@ -62,6 +67,7 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
   onChangeEstimatorOpts,
   sandboxDrafts,
   onChangeSandboxDraft,
+  bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
   onNotify,
 }) => {
@@ -91,20 +97,26 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
   }, [sandboxDrafts, selectedEndpoint, liveData]);
 
   useEffect(() => {
-    if (subView === 'sandbox') {
-      setExecResult(executeSandboxContract(selectedEndpoint, currentRequestText));
-    }
-  }, [subView, selectedEndpoint]);
+    if (subView !== 'sandbox') return;
+    let cancelled = false;
+    void executeContractEndpoint(selectedEndpoint, currentRequestText, bridgeConfig).then((res) => {
+      if (!cancelled) setExecResult(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [subView, selectedEndpoint, bridgeConfig]);
 
-  const runContract = () => {
-    const res = executeSandboxContract(selectedEndpoint, currentRequestText);
+  const runContract = async () => {
+    const res = await executeContractEndpoint(selectedEndpoint, currentRequestText, bridgeConfig);
     setExecResult(res);
   };
 
-  const regeneratePayload = () => {
+  const regeneratePayload = async () => {
     const fresh = JSON.stringify(buildDefaultPayload(selectedEndpoint, liveData), null, 2);
     onChangeSandboxDraft(selectedEndpoint, fresh);
-    setExecResult(executeSandboxContract(selectedEndpoint, fresh));
+    const res = await executeContractEndpoint(selectedEndpoint, fresh, bridgeConfig);
+    setExecResult(res);
     onNotify(lang === 'zh' ? '已从当前工作表重新生成标准载荷' : 'Regenerated payload from active workspace data');
   };
 

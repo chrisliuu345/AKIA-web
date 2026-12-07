@@ -1,16 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, Play, Table2, TrendingUp } from 'lucide-react';
-import { analyzeSPC, type SPCChartType, type SPCResult } from '../analysis/spc';
+import type { SPCChartType, SPCResult } from '../analysis/spc';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  runSpcContract,
+  type BridgeConfig,
+  type ExecutionMeta,
+} from '../api/akiaClient';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { ControlChartCanvas } from './CanvasCharts';
 
 interface SPCTabProps {
   table: DataTable;
+  bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onResult: (res: SPCResult, column: string) => void;
 }
 
-export const SPCTab: React.FC<SPCTabProps> = ({ table, lang, onResult }) => {
+export const SPCTab: React.FC<SPCTabProps> = ({
+  table,
+  bridgeConfig = DEFAULT_BRIDGE_CONFIG,
+  lang,
+  onResult,
+}) => {
   const defaultCol = table.numericColumns[0] ?? table.columns[0] ?? '';
   const [column, setColumn] = useState<string>(defaultCol);
   const [chartType, setChartType] = useState<SPCChartType>('I-MR');
@@ -19,6 +31,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({ table, lang, onResult }) => {
   const [lslText, setLslText] = useState<string>('9.6');
   const [viewMode, setViewMode] = useState<'chart' | 'data'>('chart');
   const [result, setResult] = useState<SPCResult | null>(null);
+  const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -28,28 +41,39 @@ export const SPCTab: React.FC<SPCTabProps> = ({ table, lang, onResult }) => {
     setColumn(nextCol);
   }, [table]);
 
-  const runAnalysis = (
+  const runAnalysis = async (
     targetCol = column,
     targetType = chartType,
     targetSub = subgroupSize,
+    isCancelled?: () => boolean,
   ) => {
     try {
       setError(null);
       const values = extractNumericSeries(table, targetCol);
-      const res = analyzeSPC(values, targetType, targetSub);
+      const { data: res, meta } = await runSpcContract(
+        { values, chartType: targetType, subgroupSize: targetSub },
+        bridgeConfig,
+      );
+      if (isCancelled?.()) return;
       setResult(res);
+      setExecMeta(meta);
       onResult(res, targetCol);
     } catch (err: any) {
+      if (isCancelled?.()) return;
       setResult(null);
+      setExecMeta(null);
       setError(err?.message ?? 'SPC 分析失败');
     }
   };
 
   useEffect(() => {
-    if (column) {
-      runAnalysis(column, chartType, subgroupSize);
-    }
-  }, [table, column, chartType, subgroupSize]);
+    if (!column) return;
+    let cancelled = false;
+    void runAnalysis(column, chartType, subgroupSize, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [table, column, chartType, subgroupSize, bridgeConfig]);
 
   const usl = uslText.trim() !== '' && Number.isFinite(Number(uslText)) ? Number(uslText) : null;
   const lsl = lslText.trim() !== '' && Number.isFinite(Number(lslText)) ? Number(lslText) : null;
@@ -212,6 +236,11 @@ export const SPCTab: React.FC<SPCTabProps> = ({ table, lang, onResult }) => {
             </h3>
             <div className="text-xs text-[#737373]">
               {table.name} · {table.rows.length} {lang === 'zh' ? '行' : 'rows'}
+              {execMeta && execMeta.source !== 'standalone' && (
+                <span className="ml-2 font-mono text-[#8EABEA] tabular-nums">
+                  · {execMeta.source === 'bridge' ? 'FastAPI Bridge' : 'Bridge Fallback'} ({execMeta.durationMs}ms)
+                </span>
+              )}
             </div>
           </div>
 

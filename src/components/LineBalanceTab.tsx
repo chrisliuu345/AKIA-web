@@ -1,12 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { analyzeLineBalance, type LineBalanceResult, type ProcessStep } from '../analysis/ie';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  runLineBalanceContract,
+  type BridgeConfig,
+  type ExecutionMeta,
+} from '../api/akiaClient';
 import { createSampleLineProcesses } from '../lib/dataLoader';
 import { YamazumiChartCanvas } from './CanvasCharts';
 
 interface LineBalanceTabProps {
   processes: ProcessStep[];
   onChangeProcesses: (steps: ProcessStep[]) => void;
+  bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onComputed: (res: LineBalanceResult) => void;
 }
@@ -14,17 +21,35 @@ interface LineBalanceTabProps {
 export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
   processes,
   onChangeProcesses,
+  bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
   onComputed,
 }) => {
   const [taktText, setTaktText] = useState<string>('32');
   const taktVal = taktText.trim() !== '' && Number(taktText) > 0 ? Number(taktText) : null;
-
-  const result = useMemo(() => analyzeLineBalance(processes, taktVal), [processes, taktVal]);
+  const [result, setResult] = useState<LineBalanceResult>(() => analyzeLineBalance(processes, 32));
+  const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
 
   useEffect(() => {
-    onComputed(result);
-  }, [result]);
+    let cancelled = false;
+    void runLineBalanceContract({ processes, takt: taktVal }, bridgeConfig)
+      .then(({ data, meta }) => {
+        if (cancelled) return;
+        setResult(data);
+        setExecMeta(meta);
+        onComputed(data);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setResult((prev) => ({
+          ...prev,
+          error: err?.message ?? '线平衡计算失败',
+        }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [processes, taktVal, bridgeConfig]);
 
   const updateStep = (idx: number, patch: Partial<ProcessStep>) => {
     onChangeProcesses(processes.map((p, i) => (i === idx ? { ...p, ...patch } : p)));
@@ -55,6 +80,11 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
             {lang === 'zh'
               ? '平衡率 = ΣCT / (工位数 × 瓶颈CT) · 自动合并工位减少人员配置'
               : 'Balance Rate = ΣCT / (Stations × Bottleneck CT) · Automatic LPT station grouping'}
+            {execMeta && execMeta.source !== 'standalone' && (
+              <span className="ml-2 font-mono text-[#8EABEA] tabular-nums">
+                · {execMeta.source === 'bridge' ? 'FastAPI Bridge' : 'Bridge Fallback'} ({execMeta.durationMs}ms)
+              </span>
+            )}
           </p>
         </div>
 

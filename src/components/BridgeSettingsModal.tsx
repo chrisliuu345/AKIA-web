@@ -1,0 +1,342 @@
+import React, { useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  Cpu,
+  Download,
+  RefreshCw,
+  Server,
+  Upload,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  probeBridgeHealth,
+  validateBridgeUrl,
+  type BridgeConfig,
+  type BridgeHealthResult,
+} from '../api/akiaClient';
+
+interface BridgeSettingsModalProps {
+  open: boolean;
+  config: BridgeConfig;
+  health: BridgeHealthResult | null;
+  lang: 'zh' | 'en';
+  onClose: () => void;
+  onSaveConfig: (next: BridgeConfig) => void;
+  onHealthUpdate: (res: BridgeHealthResult) => void;
+  onExportSnapshot: () => void;
+  onImportSnapshotFile: (file: File) => void;
+}
+
+export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
+  open,
+  config,
+  health,
+  lang,
+  onClose,
+  onSaveConfig,
+  onHealthUpdate,
+  onExportSnapshot,
+  onImportSnapshotFile,
+}) => {
+  const [mode, setMode] = useState(config.mode);
+  const [baseUrl, setBaseUrl] = useState(config.baseUrl);
+  const [timeoutMs, setTimeoutMs] = useState(config.timeoutMs);
+  const [autoFallback, setAutoFallback] = useState(config.autoFallback);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [probing, setProbing] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setMode(config.mode);
+    setBaseUrl(config.baseUrl);
+    setTimeoutMs(config.timeoutMs);
+    setAutoFallback(config.autoFallback);
+    setUrlError(null);
+  }, [open, config]);
+
+  if (!open) return null;
+
+  const buildDraftConfig = (): BridgeConfig | null => {
+    try {
+      const normalized = validateBridgeUrl(baseUrl);
+      setUrlError(null);
+      return {
+        mode,
+        baseUrl: normalized,
+        timeoutMs: Math.max(500, Math.min(30000, Number(timeoutMs) || 4000)),
+        autoFallback,
+      };
+    } catch (err: any) {
+      setUrlError(err?.message ?? 'Invalid URL');
+      return null;
+    }
+  };
+
+  const handleProbe = async () => {
+    const draft = buildDraftConfig();
+    if (!draft) return;
+    setProbing(true);
+    try {
+      const res = await probeBridgeHealth(draft);
+      onHealthUpdate(res);
+    } finally {
+      setProbing(false);
+    }
+  };
+
+  const handleSave = () => {
+    const draft = buildDraftConfig();
+    if (!draft) return;
+    onSaveConfig(draft);
+    onClose();
+  };
+
+  const handleReset = () => {
+    setMode(DEFAULT_BRIDGE_CONFIG.mode);
+    setBaseUrl(DEFAULT_BRIDGE_CONFIG.baseUrl);
+    setTimeoutMs(DEFAULT_BRIDGE_CONFIG.timeoutMs);
+    setAutoFallback(DEFAULT_BRIDGE_CONFIG.autoFallback);
+    setUrlError(null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="w-full max-w-[540px] rounded-xl border border-[#333333] bg-[#181818] text-[#EDEDED]">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#2A2A2A] px-5 py-3.5">
+          <div>
+            <h3 className="text-sm font-medium text-[#EDEDED]">
+              {lang === 'zh' ? '运行引擎与本地桥接配置' : 'Execution Engine & FastAPI Bridge'}
+            </h3>
+            <p className="mt-0.5 text-xs text-[#737373]">
+              {lang === 'zh'
+                ? '统一走 /api/v1/* (schema_version 1.0) · 离线计算与本地 Python 引擎无缝切换'
+                : 'Unified /api/v1/* (schema_version 1.0) · Switch between browser and local Python bridge'}
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-md p-1.5 text-[#737373] hover:bg-[#242424] hover:text-[#EDEDED]"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="space-y-5 p-5">
+          {/* Mode selector */}
+          <div>
+            <div className="mb-2 text-xs font-medium text-[#A3A3A3]">
+              {lang === 'zh' ? '计算执行模式' : 'Execution Mode'}
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setMode('standalone')}
+                className={`rounded-lg border p-3 text-left transition-colors ${
+                  mode === 'standalone'
+                    ? 'border-[#4F73DC] bg-[#1E2436]'
+                    : 'border-[#2A2A2A] bg-[#1C1C1C] hover:border-[#444444]'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+                  <Cpu className="h-3.5 w-3.5 text-[#8EABEA]" />
+                  <span>{lang === 'zh' ? '离线本地引擎 (Standalone)' : 'Browser Standalone'}</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#A3A3A3]">
+                  {lang === 'zh'
+                    ? '零依赖纯浏览器执行核心统计，适合单机离线演示与快速分析。'
+                    : 'Runs directly in the browser with zero backend setup.'}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMode('bridge')}
+                className={`rounded-lg border p-3 text-left transition-colors ${
+                  mode === 'bridge'
+                    ? 'border-[#4F73DC] bg-[#1E2436]'
+                    : 'border-[#2A2A2A] bg-[#1C1C1C] hover:border-[#444444]'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-xs font-medium text-[#EDEDED]">
+                  <Server className="h-3.5 w-3.5 text-[#3E9B68]" />
+                  <span>{lang === 'zh' ? '本地 FastAPI 桥接 (Bridge)' : 'Local FastAPI Bridge'}</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#A3A3A3]">
+                  {lang === 'zh'
+                    ? '直连本地/局域网 AKIA Python 引擎，与桌面端 100% 数值同源。'
+                    : 'Connects to local/LAN AKIA Python bridge for full desktop parity.'}
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* Bridge Endpoint Configuration */}
+          <div className="space-y-3 rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs text-[#A3A3A3]">
+                  {lang === 'zh' ? 'FastAPI 桥接服务地址' : 'FastAPI Bridge Base URL'}
+                </label>
+                <input
+                  type="text"
+                  value={baseUrl}
+                  onChange={(e) => {
+                    setBaseUrl(e.target.value);
+                    if (urlError) setUrlError(null);
+                  }}
+                  placeholder="http://127.0.0.1:8000"
+                  className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-1.5 font-mono text-xs text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[#A3A3A3]">
+                  {lang === 'zh' ? '超时 (ms)' : 'Timeout (ms)'}
+                </label>
+                <input
+                  type="number"
+                  min={500}
+                  max={30000}
+                  step={500}
+                  value={timeoutMs}
+                  onChange={(e) => setTimeoutMs(Number(e.target.value) || 4000)}
+                  className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-1.5 font-mono text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {urlError && <div className="text-xs text-[#FF8080]">{urlError}</div>}
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#D4D4D4]">
+              <input
+                type="checkbox"
+                checked={autoFallback}
+                onChange={(e) => setAutoFallback(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-[#444444] bg-[#101010] accent-[#4F73DC]"
+              />
+              <span>
+                {lang === 'zh'
+                  ? '桥接不可达时自动回退至浏览器离线计算引擎（推荐）'
+                  : 'Automatically fall back to standalone browser engine if bridge is unreachable'}
+              </span>
+            </label>
+
+            {/* Probe Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2A2A2A] pt-3">
+              <div className="flex items-center gap-2 text-xs">
+                {health ? (
+                  health.reachable ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#3E9B68]" />
+                      <span className="text-[#3E9B68]">
+                        {lang === 'zh' ? '已连通' : 'Reachable'}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#A3A3A3] tabular-nums">
+                        · {health.latencyMs}ms
+                        {health.version ? ` · v${health.version}` : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-3.5 w-3.5 shrink-0 text-[#C4922A]" />
+                      <span className="text-[#C4922A]">{health.detail}</span>
+                      <span className="font-mono text-[11px] text-[#737373] tabular-nums">
+                        · {health.checkedAt}
+                      </span>
+                    </>
+                  )
+                ) : (
+                  <span className="text-[#737373]">
+                    {lang === 'zh' ? '尚未探测本地桥接连通性' : 'Not probed yet'}
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleProbe}
+                disabled={probing}
+                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#242424] px-3 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#2E2E2E] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${probing ? 'animate-spin' : ''}`} />
+                <span>{lang === 'zh' ? '检测连接' : 'Test Connection'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Cross-device Workspace Snapshot Exchange */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] px-4 py-3">
+            <div>
+              <div className="text-xs font-medium text-[#EDEDED]">
+                {lang === 'zh' ? '跨端工作区快照 (.akia-web.json)' : 'Workspace Snapshot (.akia-web.json)'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#737373]">
+                {lang === 'zh'
+                  ? '打包数据表、OEE 台账、线平衡工序、FMEA 与控制计划，便于与本地桌面端流转。'
+                  : 'Bundle dataset, OEE ledger, line processes, FMEA & Control Plan for portable exchange.'}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onExportSnapshot}
+                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#242424] px-2.5 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                <span>{lang === 'zh' ? '导出快照' : 'Export'}</span>
+              </button>
+              <label className="flex cursor-pointer whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#242424] px-2.5 py-1.5 text-xs text-[#EDEDED] hover:border-[#5C5C5C]">
+                <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                <span>{lang === 'zh' ? '导入快照' : 'Import'}</span>
+                <input
+                  type="file"
+                  accept=".json,.akia-web.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      onImportSnapshotFile(f);
+                      e.target.value = '';
+                      onClose();
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-[#2A2A2A] px-5 py-3">
+          <button
+            type="button"
+            onClick={handleReset}
+            className="text-xs text-[#737373] hover:text-[#EDEDED]"
+          >
+            {lang === 'zh' ? '恢复默认' : 'Reset defaults'}
+          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-[#333333] bg-[#1C1C1C] px-3.5 py-1.5 text-xs text-[#EDEDED] hover:bg-[#242424]"
+            >
+              {lang === 'zh' ? '取消' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="rounded-lg bg-[#E8E8E8] px-4 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            >
+              {lang === 'zh' ? '应用配置' : 'Apply'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

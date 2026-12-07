@@ -1,12 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { analyzeOEE, type OEEResult, type ResourceRow } from '../analysis/ie';
 import { OEE_GOOD, OEE_WORLD_CLASS } from '../analysis/constants';
+import {
+  DEFAULT_BRIDGE_CONFIG,
+  runOeeContract,
+  type BridgeConfig,
+  type ExecutionMeta,
+} from '../api/akiaClient';
 import { createSampleOEEResources } from '../lib/dataLoader';
 
 interface OEETabProps {
   resources: ResourceRow[];
   onChangeResources: (rows: ResourceRow[]) => void;
+  bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onComputed: (res: OEEResult) => void;
 }
@@ -14,19 +21,36 @@ interface OEETabProps {
 export const OEETab: React.FC<OEETabProps> = ({
   resources,
   onChangeResources,
+  bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
   onComputed,
 }) => {
   const [groupBy, setGroupBy] = useState<'all' | 'group' | 'shift'>('group');
+  const [result, setResult] = useState<OEEResult>(() => analyzeOEE(resources, 'group'));
+  const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
 
-  const result = useMemo(() => {
-    const res = analyzeOEE(resources, groupBy);
-    return res;
-  }, [resources, groupBy]);
-
-  React.useEffect(() => {
-    onComputed(result);
-  }, [result]);
+  useEffect(() => {
+    let cancelled = false;
+    void runOeeContract({ resources, groupBy }, bridgeConfig)
+      .then(({ data, meta }) => {
+        if (cancelled) return;
+        setResult(data);
+        setExecMeta(meta);
+        onComputed(data);
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setResult({
+          overall: null,
+          buckets: [],
+          warnings: [],
+          error: err?.message ?? 'OEE 计算失败',
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [resources, groupBy, bridgeConfig]);
 
   const updateRow = (id: string, field: keyof ResourceRow, value: string | number) => {
     onChangeResources(
@@ -72,6 +96,11 @@ export const OEETab: React.FC<OEETabProps> = ({
             {lang === 'zh'
               ? 'OEE = 可用率(A) × 性能(P) × 良品率(Q) · 时间损失分解'
               : 'OEE = Availability × Performance × Quality · Time Loss Breakdown'}
+            {execMeta && execMeta.source !== 'standalone' && (
+              <span className="ml-2 font-mono text-[#8EABEA] tabular-nums">
+                · {execMeta.source === 'bridge' ? 'FastAPI Bridge' : 'Bridge Fallback'} ({execMeta.durationMs}ms)
+              </span>
+            )}
           </p>
         </div>
 

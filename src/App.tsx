@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { Cpu, Download, FileSpreadsheet, Server, Upload } from 'lucide-react';
 import type * as XLSX from 'xlsx';
 import { analyzeNormalCapability, type CapabilityResult } from './analysis/capability';
 import {
@@ -17,6 +17,13 @@ import {
   type ResourceRow,
 } from './analysis/ie';
 import { analyzeSPC, type SPCResult } from './analysis/spc';
+import {
+  loadBridgeConfig,
+  saveBridgeConfig,
+  type BridgeConfig,
+  type BridgeHealthResult,
+} from './api/akiaClient';
+import { BridgeSettingsModal } from './components/BridgeSettingsModal';
 import { CapabilityTab } from './components/CapabilityTab';
 import { DashboardTab } from './components/DashboardTab';
 import { FMEATab } from './components/FMEATab';
@@ -43,6 +50,10 @@ import {
   type ModuleMigrationItem,
   type SandboxEndpointId,
 } from './lib/webAdapterData';
+import {
+  downloadWorkspaceSnapshot,
+  parseWorkspaceSnapshot,
+} from './lib/workspaceSnapshot';
 
 const RECENT_STORAGE_KEY = 'akia_recent_datasets_v1';
 
@@ -84,7 +95,13 @@ export default function App() {
     }
   });
 
+  // Dual-mode execution config (Standalone browser vs Local FastAPI Bridge)
+  const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>(() => loadBridgeConfig());
+  const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResult | null>(null);
+  const [bridgeModalOpen, setBridgeModalOpen] = useState<boolean>(false);
+
   const topUploadRef = useRef<HTMLInputElement | null>(null);
+  const snapshotUploadRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -169,6 +186,59 @@ export default function App() {
     showToast(lang === 'zh' ? '已加载精密轴套 60 组实测示例数据' : 'Loaded 60-point machining sample dataset');
   };
 
+  const handleSaveBridgeConfig = (next: BridgeConfig) => {
+    setBridgeConfig(next);
+    saveBridgeConfig(next);
+    showToast(
+      next.mode === 'bridge'
+        ? lang === 'zh'
+          ? `已切换至本地 FastAPI 桥接模式 (${next.baseUrl})`
+          : `Switched to FastAPI Bridge mode (${next.baseUrl})`
+        : lang === 'zh'
+          ? '已切换至浏览器离线本地计算模式'
+          : 'Switched to Standalone browser mode',
+    );
+  };
+
+  const handleExportSnapshot = () => {
+    const filename = downloadWorkspaceSnapshot({
+      table,
+      oeeResources,
+      lineProcesses,
+      fmeaItems,
+      controlPlan,
+      bridgeConfig,
+    });
+    showToast(
+      lang === 'zh' ? `已导出工作区快照 ${filename}` : `Exported snapshot ${filename}`,
+    );
+  };
+
+  const handleImportSnapshotFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const snap = parseWorkspaceSnapshot(text);
+      setWorkbook(null);
+      setTable(snap.dataset);
+      if (snap.oee_resources.length > 0) setOeeResources(snap.oee_resources);
+      if (snap.line_processes.length > 0) setLineProcesses(snap.line_processes);
+      if (snap.fmea_items.length > 0) setFmeaItems(snap.fmea_items);
+      if (snap.control_plan.length > 0) setControlPlan(snap.control_plan);
+      if (snap.bridge_config) {
+        setBridgeConfig(snap.bridge_config);
+        saveBridgeConfig(snap.bridge_config);
+      }
+      recordRecent(snap.dataset);
+      showToast(
+        lang === 'zh'
+          ? `已导入跨端工作区快照 (${snap.dataset.name})`
+          : `Imported workspace snapshot (${snap.dataset.name})`,
+      );
+    } catch (err: any) {
+      showToast(err?.message ?? (lang === 'zh' ? '快照文件解析失败' : 'Failed to import snapshot'));
+    }
+  };
+
   const handleOpenDiagnosis = () => {
     const col = table.numericColumns[0];
     if (col) {
@@ -224,6 +294,62 @@ export default function App() {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={() => setBridgeModalOpen(true)}
+                className={`flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors ${
+                  bridgeConfig.mode === 'bridge'
+                    ? 'border-[#3E9B68]/50 bg-[#1B2922] text-[#EDEDED] hover:border-[#3E9B68]'
+                    : 'border-[#333333] bg-[#1C1C1C] text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]'
+                }`}
+                title={bridgeConfig.baseUrl}
+              >
+                {bridgeConfig.mode === 'bridge' ? (
+                  <Server className="h-3.5 w-3.5 text-[#3E9B68]" />
+                ) : (
+                  <Cpu className="h-3.5 w-3.5 text-[#8EABEA]" />
+                )}
+                <span>
+                  {bridgeConfig.mode === 'bridge'
+                    ? lang === 'zh'
+                      ? '本地桥接'
+                      : 'FastAPI Bridge'
+                    : lang === 'zh'
+                      ? '离线本地'
+                      : 'Standalone'}
+                </span>
+              </button>
+
+              <button
+                onClick={handleExportSnapshot}
+                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                title={lang === 'zh' ? '导出 .akia-web.json 工作区快照' : 'Export .akia-web.json snapshot'}
+              >
+                <Download className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                <span className="hidden sm:inline">{lang === 'zh' ? '导出快照' : 'Snapshot'}</span>
+              </button>
+
+              <input
+                ref={snapshotUploadRef}
+                type="file"
+                accept=".json,.akia-web.json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    void handleImportSnapshotFile(f);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <button
+                onClick={() => snapshotUploadRef.current?.click()}
+                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#D4D4D4] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                title={lang === 'zh' ? '导入 .akia-web.json 工作区快照' : 'Import .akia-web.json snapshot'}
+              >
+                <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
+                <span className="hidden md:inline">{lang === 'zh' ? '导入快照' : 'Restore'}</span>
+              </button>
+
               <input
                 ref={topUploadRef}
                 type="file"
@@ -239,7 +365,7 @@ export default function App() {
               />
               <button
                 onClick={() => topUploadRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
+                className="flex whitespace-nowrap shrink-0 items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#EDEDED] hover:border-[#5C5C5C] hover:bg-[#242424]"
               >
                 <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
                 <span>{lang === 'zh' ? '导入 Excel/CSV' : 'Import Sheet'}</span>
@@ -264,6 +390,7 @@ export default function App() {
           {activeTab === 'spc' && (
             <SPCTab
               table={table}
+              bridgeConfig={bridgeConfig}
               lang={lang}
               onResult={(res, col) => {
                 setSpcResult(res);
@@ -279,6 +406,7 @@ export default function App() {
           {activeTab === 'capability' && (
             <CapabilityTab
               table={table}
+              bridgeConfig={bridgeConfig}
               lang={lang}
               onResult={(res, col) => {
                 setCapResult(res);
@@ -295,6 +423,7 @@ export default function App() {
             <OEETab
               resources={oeeResources}
               onChangeResources={setOeeResources}
+              bridgeConfig={bridgeConfig}
               lang={lang}
               onComputed={(res) => setOeeResult(res)}
             />
@@ -304,6 +433,7 @@ export default function App() {
             <LineBalanceTab
               processes={lineProcesses}
               onChangeProcesses={setLineProcesses}
+              bridgeConfig={bridgeConfig}
               lang={lang}
               onComputed={(res) => setLbResult(res)}
             />
@@ -315,6 +445,7 @@ export default function App() {
               items={fmeaItems}
               onChangeItems={setFmeaItems}
               controlPlan={controlPlan}
+              bridgeConfig={bridgeConfig}
               onGenerateControlPlan={(rows) => {
                 setControlPlan(rows);
                 setActiveTab('control_plan');
@@ -360,12 +491,25 @@ export default function App() {
               onChangeSandboxDraft={(id, text) =>
                 setSandboxDrafts((prev) => ({ ...prev, [id]: text }))
               }
+              bridgeConfig={bridgeConfig}
               lang={lang}
               onNotify={showToast}
             />
           )}
         </main>
       </div>
+
+      <BridgeSettingsModal
+        open={bridgeModalOpen}
+        config={bridgeConfig}
+        health={bridgeHealth}
+        lang={lang}
+        onClose={() => setBridgeModalOpen(false)}
+        onSaveConfig={handleSaveBridgeConfig}
+        onHealthUpdate={setBridgeHealth}
+        onExportSnapshot={handleExportSnapshot}
+        onImportSnapshotFile={handleImportSnapshotFile}
+      />
 
       {/* Subtle AKIA Toast */}
       {toast && (
