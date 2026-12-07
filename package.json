@@ -1,5 +1,7 @@
 {
   "name": "akia-web",
+  "description": "Web twin and browser extension companion for the open-source AKIA Personal IE & Quality Analysis desktop suite.",
+  "license": "Apache-2.0",
   "private": true,
   "version": "4.7.0",
   "type": "module",

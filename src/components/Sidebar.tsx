@@ -112,8 +112,8 @@ const CATEGORIES: NavCategory[] = [
     items: [
       {
         key: 'web_adapter',
-        labelZh: 'v4.8 Web 适配规划',
-        labelEn: 'v4.8 Web Adapter',
+        labelZh: 'Web 孪生与适配',
+        labelEn: 'Web Twin & Bridge',
         icon: <GitBranch className="h-3.5 w-3.5" />,
       },
     ],

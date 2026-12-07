@@ -174,12 +174,12 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2A2A2A] bg-[#181818] px-5 py-3">
         <div>
           <h2 className="text-sm font-medium text-[#EDEDED]">
-            {lang === 'zh' ? 'v4.8 中间版本网页适配规划与 API 契约沙盒' : 'v4.8 Web Adapter Planner & API Contract Sandbox'}
+            {lang === 'zh' ? 'AKIA-web 孪生与拓展规划 · API 契约沙盒' : 'AKIA-web Twin & Extension Planner · API Sandbox'}
           </h2>
           <p className="mt-0.5 text-xs text-[#737373]">
             {lang === 'zh'
-              ? 'FastAPI 桥接复用 Python 引擎 · 单机与车间局域网自托管 · 契约 schema_version 1.0'
-              : 'FastAPI bridge over Python core · Local / LAN self-hosted · Contract schema_version 1.0'}
+              ? '本地软件 Web 孪生与拓展端（非桌面分支） · FastAPI 桥接复用 Python 引擎 · schema_version 1.0'
+              : 'Companion Web Twin & Extension (not a desktop fork) · FastAPI Python bridge · schema_version 1.0'}
           </p>
         </div>
 
@@ -287,23 +287,23 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                 <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-5">
                   <div className="mb-3 flex items-baseline justify-between gap-2">
                     <h3 className="text-sm font-medium text-[#EDEDED]">
-                      {lang === 'zh' ? 'v4.8 双端共存架构拓扑' : 'v4.8 Dual-Entry Architecture'}
+                      {lang === 'zh' ? '桌面端 + AKIA-web 双端孪生与拓展架构' : 'Desktop + AKIA-web Companion Twin Architecture'}
                     </h3>
                     <span className="text-xs text-[#737373]">
-                      {lang === 'zh' ? '零破坏性插入 · 桌面主线不受影响' : 'Non-breaking insertion into mainline'}
+                      {lang === 'zh' ? '独立仓库孪生拓展 · 桌面主线零侵入' : 'Independent twin repo · Zero desktop disruption'}
                     </span>
                   </div>
                   <pre className="overflow-x-auto rounded-lg border border-[#2A2A2A] bg-[#101010] p-4 font-mono text-[11px] leading-relaxed text-[#D4D4D4]">
 {`┌──────────────────────────────────┐   ┌──────────────────────────────────┐
-│  PySide6 桌面端 (v4.7 完整保留)   │   │  React + Vite 网页端 (v4.8 新增) │
-│  37 页签 · 本地串口/硬件采集      │   │  单机 / 车间局域网浏览器免安装访问 │
+│  AKIA 桌面宿主 (本地完整工作站)    │   │  AKIA-web (独立 Web 孪生与拓展端) │
+│  37 页签 · 本地串口/硬件采集      │   │  浏览器免安装 · 离线演示 + 局域网看板 │
 └────────────────┬─────────────────┘   └────────────────┬─────────────────┘
                  │ 进程内直接导入                        │ HTTP REST + WS (schema_version=1.0)
                  │                                      ▼
                  │                      ┌─────────────────────────────────┐
-                 │                      │  FastAPI Web Adapter 桥接层      │
+                 │                      │  AKIA v4.8 FastAPI 桥接适配层    │
                  │                      │  /api/v1/spc · capability · ie  │
-                 │                      │  /api/v1/fmea · 托管前端静态产物  │
+                 │                      │  /api/v1/fmea · 托管静态构建产物  │
                  │                      └───────────────┬─────────────────┘
                  ▼                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────┐

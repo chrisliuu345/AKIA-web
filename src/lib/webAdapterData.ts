@@ -785,9 +785,11 @@ export function generateMarkdownPlan(
   const desktopOnly = modules.filter((m) => !m.migratable);
 
   const lines: string[] = [
-    '# AKIA v4.8 中间版本网页适配工程计划',
+    '# AKIA-web 本地软件孪生与拓展工程计划（对应 AKIA v4.8 桥接层）',
     '',
-    `- **技术路线**: FastAPI 桥接层复用 Python \`analysis/\` & \`core/\` 引擎 + React/Vite Web 前端`,
+    `- **项目定位**: AKIA 本地桌面端软件的独立 Web 孪生与拓展伴侣（非桌面仓库分支）`,
+    `- **开源协议**: Apache License 2.0`,
+    `- **技术路线**: FastAPI 桥接层复用 Python \`analysis/\` & \`core/\` 引擎 + \`AKIA-web\` React/Vite 前端`,
     `- **部署形态**: 单机 / 车间局域网自托管（延续无账号、本地优先）`,
     `- **人力配置**: ${opts.engineers} 名全栈工程师 · 每周 ${opts.daysPerWeek} 有效工作日`,
     `- **总预估工作量**: **${estimate.totalDays} 人日**（约 **${estimate.calendarWeeks} 周**）`,
@@ -860,9 +862,13 @@ export function generateOpenApiDraft(): Record<string, unknown> {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'AKIA v4.8 Web Adapter Bridge API',
+      title: 'AKIA-web Companion Bridge API (v4.8)',
       version: '4.8.0-draft',
-      description: 'Local-first FastAPI bridge exposing AKIA Qt-free Python analysis and core engines.',
+      license: {
+        name: 'Apache-2.0',
+        url: 'https://www.apache.org/licenses/LICENSE-2.0',
+      },
+      description: 'Local-first FastAPI bridge connecting AKIA-web (companion Web Twin & Extension) to AKIA Qt-free Python analysis and core engines.',
     },
     paths,
   };
