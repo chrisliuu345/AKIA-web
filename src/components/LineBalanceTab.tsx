@@ -9,6 +9,7 @@ import {
 } from '../api/akiaClient';
 import { createSampleLineProcesses } from '../lib/dataLoader';
 import { YamazumiChartCanvas } from './CanvasCharts';
+import { NumberInput } from './NumberInput';
 
 interface LineBalanceTabProps {
   processes: ProcessStep[];
@@ -91,12 +92,12 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs">
             <span className="text-[#A3A3A3]">{lang === 'zh' ? '目标节拍 Takt(s):' : 'Target Takt (s):'}</span>
-            <input
-              type="number"
+            <NumberInput
               min={1}
+              compact
               value={taktText}
-              onChange={(e) => setTaktText(e.target.value)}
-              className="w-16 rounded border border-[#333333] bg-[#101010] px-1.5 py-0.5 text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+              onValueChange={setTaktText}
+              className="w-20"
             />
           </div>
           <button
@@ -285,13 +286,13 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
                     />
                   </td>
                   <td className="px-2 py-1.5">
-                    <input
-                      type="number"
+                    <NumberInput
                       min={0}
                       step={1}
+                      compact
                       value={proc.cycleTime}
-                      onChange={(e) => updateStep(idx, { cycleTime: Math.max(0, Number(e.target.value) || 0) })}
-                      className="w-24 rounded border border-[#2A2A2A] bg-[#141414] px-2 py-0.5 text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+                      onValueChange={(v) => updateStep(idx, { cycleTime: Math.max(0, Number(v) || 0) })}
+                      className="w-24"
                     />
                   </td>
                   <td className="px-2 py-1.5">

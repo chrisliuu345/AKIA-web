@@ -9,6 +9,7 @@ import {
   type ExecutionMeta,
 } from '../api/akiaClient';
 import { createSampleOEEResources } from '../lib/dataLoader';
+import { NumberInput } from './NumberInput';
 
 interface OEETabProps {
   resources: ResourceRow[];
@@ -329,13 +330,13 @@ export const OEETab: React.FC<OEETabProps> = ({
                     ] as const
                   ).map(([field, step]) => (
                     <td key={field} className="px-2 py-1.5">
-                      <input
-                        type="number"
+                      <NumberInput
                         step={step}
                         min={0}
+                        compact
                         value={row[field]}
-                        onChange={(e) => updateRow(row.id, field, Math.max(0, Number(e.target.value) || 0))}
-                        className="w-20 rounded border border-[#2A2A2A] bg-[#141414] px-1.5 py-0.5 text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
+                        onValueChange={(v) => updateRow(row.id, field, Math.max(0, Number(v) || 0))}
+                        className="w-[88px]"
                       />
                     </td>
                   ))}

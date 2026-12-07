@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
   --bg-body: #141414;
   --bg-header: #181818;
   --bg-card: #1c1c1c;
@@ -40,6 +41,18 @@ body,
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Hide browser-default bright white number spinners in favor of AKIA dark rounded steppers */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
 
 /* Tactile instrument-grade button motion across AKIA-web */

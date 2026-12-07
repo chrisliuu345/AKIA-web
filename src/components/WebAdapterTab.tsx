@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
+import { NumberInput } from './NumberInput';
 import {
   buildDefaultPayload,
   computeEffortEstimate,
@@ -402,36 +403,34 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                         <label className="mb-1.5 block text-xs text-[#A3A3A3]">
                           {lang === 'zh' ? '投入工程师人数' : 'Engineers'}
                         </label>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={1}
                           max={6}
+                          mono
                           value={estimatorOpts.engineers}
-                          onChange={(e) =>
+                          onValueChange={(v) =>
                             onChangeEstimatorOpts({
                               ...estimatorOpts,
-                              engineers: Math.max(1, Math.min(6, Number(e.target.value) || 1)),
+                              engineers: Math.max(1, Math.min(6, Number(v) || 1)),
                             })
                           }
-                          className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-2 font-mono text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
                         />
                       </div>
                       <div>
                         <label className="mb-1.5 block text-xs text-[#A3A3A3]">
                           {lang === 'zh' ? '每周有效工作日' : 'Effective Days / Wk'}
                         </label>
-                        <input
-                          type="number"
+                        <NumberInput
                           min={1}
                           max={7}
+                          mono
                           value={estimatorOpts.daysPerWeek}
-                          onChange={(e) =>
+                          onValueChange={(v) =>
                             onChangeEstimatorOpts({
                               ...estimatorOpts,
-                              daysPerWeek: Math.max(1, Math.min(7, Number(e.target.value) || 5)),
+                              daysPerWeek: Math.max(1, Math.min(7, Number(v) || 5)),
                             })
                           }
-                          className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-2 font-mono text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
                         />
                       </div>
                     </div>

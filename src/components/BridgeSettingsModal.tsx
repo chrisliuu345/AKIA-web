@@ -16,6 +16,7 @@ import {
   type BridgeConfig,
   type BridgeHealthResult,
 } from '../api/akiaClient';
+import { NumberInput } from './NumberInput';
 
 interface BridgeSettingsModalProps {
   open: boolean;
@@ -197,14 +198,13 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
                 <label className="mb-1 block text-xs text-[#A3A3A3]">
                   {lang === 'zh' ? '超时 (ms)' : 'Timeout (ms)'}
                 </label>
-                <input
-                  type="number"
+                <NumberInput
                   min={500}
                   max={30000}
                   step={500}
+                  mono
                   value={timeoutMs}
-                  onChange={(e) => setTimeoutMs(Number(e.target.value) || 4000)}
-                  className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-1.5 font-mono text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+                  onValueChange={(v) => setTimeoutMs(Number(v) || 4000)}
                 />
               </div>
             </div>

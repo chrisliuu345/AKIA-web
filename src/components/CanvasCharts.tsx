@@ -268,9 +268,21 @@ interface CapabilityHistogramCanvasProps {
 
 export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps> = ({
   result,
-  height = 290,
+  height = 310,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const nextW = Math.round(entries[0]?.contentRect.width || 0);
+      if (nextW > 0) setContainerWidth(nextW);
+    });
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -279,25 +291,24 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     if (!ctx) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const cssW = Math.max(320, canvas.clientWidth || 680);
+    const cssW = Math.max(320, containerWidth || canvas.clientWidth || 680);
     const cssH = height;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const pad = { left: 54, right: 24, top: 28, bottom: 32 };
-    const x0 = pad.left;
-    const y0 = pad.top;
-    const x1 = cssW - pad.right;
-    const y1 = cssH - pad.bottom;
-    const w = x1 - x0;
-    const h = y1 - y0;
 
     ctx.fillStyle = '#141414';
     ctx.fillRect(0, 0, cssW, cssH);
 
     const bins = result.histogram;
     if (bins.length === 0) return;
+
+    const padLeft = 54;
+    const padRight = 24;
+    const padBottom = 32;
+    const x0 = padLeft;
+    const x1 = cssW - padRight;
+    const w = x1 - x0;
 
     let minX = bins[0].x0;
     let maxX = bins[bins.length - 1].x1;
@@ -311,16 +322,82 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     minX -= xPad;
     maxX += xPad;
 
+    const X = (v: number) => x0 + ((v - minX) / (maxX - minX)) * w;
+
+    // Pre-compute collision-free multi-tier layout for LSL / Target / Mean / USL annotations
+    interface RefMarker {
+      val: number;
+      text: string;
+      color: string;
+      dash: number[];
+      px: number;
+      pillW: number;
+      cx: number;
+      tier: number;
+    }
+
+    const rawMarkers: Array<{ val: number | null; label: string; color: string; dash: number[] }> = [
+      { val: result.lsl, label: 'LSL', color: '#E00000', dash: [5, 4] },
+      { val: result.usl, label: 'USL', color: '#E00000', dash: [5, 4] },
+      { val: result.target, label: 'T', color: '#C4922A', dash: [3, 3] },
+      { val: result.mean, label: 'μ', color: '#3E9B68', dash: [2, 2] },
+    ];
+
+    ctx.font = '10.5px "Inter", monospace';
+    const badgePadX = 6;
+    const badgeGap = 6;
+    const badgeH = 18;
+    const tierStep = 22;
+
+    const markers: RefMarker[] = rawMarkers
+      .filter((m): m is { val: number; label: string; color: string; dash: number[] } => m.val !== null)
+      .map((m) => {
+        const text = `${m.label} ${m.val.toFixed(3)}`;
+        const pillW = Math.ceil(ctx.measureText(text).width) + badgePadX * 2;
+        const px = X(m.val);
+        const cx = Math.min(Math.max(px, x0 + pillW / 2), x1 - pillW / 2);
+        return {
+          val: m.val,
+          text,
+          color: m.color,
+          dash: m.dash,
+          px,
+          pillW,
+          cx,
+          tier: 0,
+        };
+      })
+      .sort((a, b) => a.px - b.px);
+
+    const tierRightEdges: number[] = [];
+    for (const marker of markers) {
+      const left = marker.cx - marker.pillW / 2;
+      let placedTier = -1;
+      for (let t = 0; t < tierRightEdges.length; t++) {
+        if (left >= tierRightEdges[t] + badgeGap) {
+          placedTier = t;
+          break;
+        }
+      }
+      if (placedTier === -1) {
+        placedTier = tierRightEdges.length;
+        tierRightEdges.push(-Infinity);
+      }
+      marker.tier = placedTier;
+      tierRightEdges[placedTier] = marker.cx + marker.pillW / 2;
+    }
+
+    const tierCount = Math.max(1, tierRightEdges.length);
+    const padTop = 10 + tierCount * tierStep;
+    const y0 = padTop;
+    const y1 = cssH - padBottom;
+    const h = Math.max(80, y1 - y0);
+
     const peakOverall = result.stdOverall > 0 ? normalPdf(result.mean, result.mean, result.stdOverall) : 0;
     const peakWithin = result.stdWithin > 0 ? normalPdf(result.mean, result.mean, result.stdWithin) : 0;
-    const maxDensity = Math.max(
-      ...bins.map((b) => b.density),
-      peakOverall,
-      peakWithin,
-      0.01,
-    ) * 1.15;
+    const maxDensity =
+      Math.max(...bins.map((b) => b.density), peakOverall, peakWithin, 0.01) * 1.15;
 
-    const X = (v: number) => x0 + ((v - minX) / (maxX - minX)) * w;
     const Y = (d: number) => y1 - (d / maxDensity) * h;
 
     // Grid
@@ -388,44 +465,93 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     drawCurve(result.stdOverall, '#8EABEA', []);
     drawCurve(result.stdWithin, '#3E9B68', [5, 4]);
 
-    // Vertical reference lines (LSL, Target, Mean, USL)
-    const drawVLine = (val: number | null, label: string, color: string, dash: number[]) => {
-      if (val === null) return;
-      const px = X(val);
+    // 1. Draw vertical reference dashed lines across plot area
+    for (const marker of markers) {
       ctx.save();
-      ctx.setLineDash(dash);
-      ctx.strokeStyle = color;
+      ctx.setLineDash(marker.dash);
+      ctx.strokeStyle = marker.color;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(px, y0);
-      ctx.lineTo(px, y1);
+      ctx.moveTo(marker.px, y0);
+      ctx.lineTo(marker.px, y1);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = color;
-      ctx.font = '11px "Inter", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${label} ${val.toFixed(3)}`, px, y0 - 11);
       ctx.restore();
+    }
+
+    // 2. Draw leader ticks behind badges (higher tiers connect cleanly down to plot top)
+    for (const marker of markers) {
+      const badgeBottom = y0 - 5 - marker.tier * tierStep;
+      const badgeLeft = marker.cx - marker.pillW / 2;
+      const badgeRight = marker.cx + marker.pillW / 2;
+      const anchorX =
+        marker.px >= badgeLeft + 4 && marker.px <= badgeRight - 4 ? marker.px : marker.cx;
+
+      ctx.save();
+      ctx.strokeStyle = `${marker.color}88`;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(anchorX, badgeBottom);
+      ctx.lineTo(marker.px, y0);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Draw rounded dark badges with non-overlapping text on top
+    const drawRoundedRect = (rx: number, ry: number, rw: number, rh: number, r: number) => {
+      ctx.beginPath();
+      ctx.moveTo(rx + r, ry);
+      ctx.lineTo(rx + rw - r, ry);
+      ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + r);
+      ctx.lineTo(rx + rw, ry + rh - r);
+      ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - r, ry + rh);
+      ctx.lineTo(rx + r, ry + rh);
+      ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - r);
+      ctx.lineTo(rx, ry + r);
+      ctx.quadraticCurveTo(rx, ry, rx + r, ry);
+      ctx.closePath();
     };
 
-    drawVLine(result.lsl, 'LSL', '#E00000', [5, 4]);
-    drawVLine(result.usl, 'USL', '#E00000', [5, 4]);
-    drawVLine(result.target, 'T', '#C4922A', [3, 3]);
-    drawVLine(result.mean, 'μ', '#3E9B68', [2, 2]);
+    ctx.font = '10.5px "Inter", monospace';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    for (const marker of markers) {
+      const badgeBottom = y0 - 5 - marker.tier * tierStep;
+      const badgeTop = badgeBottom - badgeH;
+      const badgeLeft = Math.round(marker.cx - marker.pillW / 2) + 0.5;
 
-    // X axis
+      ctx.save();
+      drawRoundedRect(badgeLeft, badgeTop + 0.5, marker.pillW, badgeH, 4);
+      ctx.fillStyle = '#181818';
+      ctx.fill();
+      ctx.strokeStyle = `${marker.color}66`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = marker.color;
+      ctx.fillText(marker.text, marker.cx, badgeTop + badgeH / 2 + 0.5);
+      ctx.restore();
+    }
+
+    // X axis with width-aware tick spacing to prevent bottom label overlap
     ctx.strokeStyle = '#333333';
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x0, y1 + 0.5);
     ctx.lineTo(x1, y1 + 0.5);
     ctx.stroke();
+
     ctx.fillStyle = '#737373';
-    ctx.textAlign = 'center';
-    for (let t = 0; t <= 5; t++) {
-      const xv = minX + ((maxX - minX) * t) / 5;
-      ctx.fillText(xv.toFixed(3), X(xv), y1 + 16);
+    ctx.font = '11px "Inter", sans-serif';
+    ctx.textBaseline = 'middle';
+    const xTickCount = Math.max(3, Math.min(5, Math.floor(w / 82)));
+    for (let t = 0; t <= xTickCount; t++) {
+      const xv = minX + ((maxX - minX) * t) / xTickCount;
+      const tx = X(xv);
+      ctx.textAlign = t === 0 ? 'left' : t === xTickCount ? 'right' : 'center';
+      ctx.fillText(xv.toFixed(3), tx, y1 + 16);
     }
-  }, [result, height]);
+  }, [result, height, containerWidth]);
 
   return (
     <canvas

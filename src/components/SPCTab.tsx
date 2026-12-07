@@ -9,6 +9,7 @@ import {
 } from '../api/akiaClient';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { ControlChartCanvas } from './CanvasCharts';
+import { NumberInput } from './NumberInput';
 
 interface SPCTabProps {
   table: DataTable;
@@ -153,13 +154,11 @@ export const SPCTab: React.FC<SPCTabProps> = ({
               <label className="mb-1 block text-xs text-[#A3A3A3]">
                 {lang === 'zh' ? '子组大小 (2~25)' : 'Subgroup Size (2-25)'}
               </label>
-              <input
-                type="number"
+              <NumberInput
                 min={2}
                 max={25}
                 value={subgroupSize}
-                onChange={(e) => setSubgroupSize(Math.max(2, Math.min(25, Number(e.target.value) || 5)))}
-                className="w-full rounded-lg border border-[#333333] bg-[#101010] px-2.5 py-1.5 text-xs text-[#EDEDED] tabular-nums focus:border-[#4F73DC] focus:outline-none"
+                onValueChange={(v) => setSubgroupSize(Math.max(2, Math.min(25, Number(v) || 5)))}
               />
             </div>
           )}

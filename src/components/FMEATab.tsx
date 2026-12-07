@@ -14,6 +14,7 @@ import {
   runFmeaControlPlanContract,
   type BridgeConfig,
 } from '../api/akiaClient';
+import { NumberInput } from './NumberInput';
 
 interface FMEATabProps {
   modeView: 'fmea' | 'control_plan';
@@ -187,13 +188,13 @@ export const FMEATab: React.FC<FMEATabProps> = ({
             {lang === 'zh' ? '添加条目' : 'Add Item'}
           </button>
           <div className="flex items-center gap-1.5">
-            <input
-              type="number"
+            <NumberInput
               min={1}
               max={1000}
+              step={10}
               value={rpnThreshold}
-              onChange={(e) => setRpnThreshold(Math.max(1, Number(e.target.value) || 100))}
-              className="w-16 rounded-lg border border-[#333333] bg-[#101010] px-2 py-1.5 text-xs text-[#EDEDED] tabular-nums"
+              onValueChange={(v) => setRpnThreshold(Math.max(1, Number(v) || 100))}
+              className="w-20"
               title={lang === 'zh' ? 'RPN 阈值' : 'RPN threshold'}
             />
             <button
@@ -284,15 +285,16 @@ export const FMEATab: React.FC<FMEATabProps> = ({
                     />
                   </td>
                   <td className="px-1.5 py-1.5 text-center">
-                    <input
-                      type="number"
+                    <NumberInput
                       min={1}
                       max={10}
+                      compact
+                      align="center"
                       value={it.severity}
-                      onChange={(e) =>
-                        updateItem(it.id, { severity: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })
+                      onValueChange={(v) =>
+                        updateItem(it.id, { severity: Math.max(1, Math.min(10, Number(v) || 1)) })
                       }
-                      className="w-11 rounded border border-[#2A2A2A] bg-[#141414] px-1 py-0.5 text-center text-[#EDEDED]"
+                      className="w-14"
                     />
                   </td>
                   <td className="px-2 py-1.5">
@@ -303,15 +305,16 @@ export const FMEATab: React.FC<FMEATabProps> = ({
                     />
                   </td>
                   <td className="px-1.5 py-1.5 text-center">
-                    <input
-                      type="number"
+                    <NumberInput
                       min={1}
                       max={10}
+                      compact
+                      align="center"
                       value={it.occurrence}
-                      onChange={(e) =>
-                        updateItem(it.id, { occurrence: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })
+                      onValueChange={(v) =>
+                        updateItem(it.id, { occurrence: Math.max(1, Math.min(10, Number(v) || 1)) })
                       }
-                      className="w-11 rounded border border-[#2A2A2A] bg-[#141414] px-1 py-0.5 text-center text-[#EDEDED]"
+                      className="w-14"
                     />
                   </td>
                   <td className="px-2 py-1.5">
@@ -322,15 +325,16 @@ export const FMEATab: React.FC<FMEATabProps> = ({
                     />
                   </td>
                   <td className="px-1.5 py-1.5 text-center">
-                    <input
-                      type="number"
+                    <NumberInput
                       min={1}
                       max={10}
+                      compact
+                      align="center"
                       value={it.detection}
-                      onChange={(e) =>
-                        updateItem(it.id, { detection: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })
+                      onValueChange={(v) =>
+                        updateItem(it.id, { detection: Math.max(1, Math.min(10, Number(v) || 1)) })
                       }
-                      className="w-11 rounded border border-[#2A2A2A] bg-[#141414] px-1 py-0.5 text-center text-[#EDEDED]"
+                      className="w-14"
                     />
                   </td>
                   <td className="px-2 py-1.5 text-center">
