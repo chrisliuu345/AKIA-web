@@ -26,10 +26,15 @@ import {
 import { BridgeSettingsModal } from './components/BridgeSettingsModal';
 import { CapabilityTab } from './components/CapabilityTab';
 import { DashboardTab } from './components/DashboardTab';
+import { DOETab } from './components/DOETab';
 import { FMEATab } from './components/FMEATab';
+import { HypothesisTab } from './components/HypothesisTab';
 import { LineBalanceTab } from './components/LineBalanceTab';
 import { LiveMonitorTab } from './components/LiveMonitorTab';
+import { MSATab } from './components/MSATab';
 import { OEETab } from './components/OEETab';
+import { RegressionTab } from './components/RegressionTab';
+import { ReliabilityTab } from './components/ReliabilityTab';
 import { Sidebar, type HistoryEntry, type TabKey } from './components/Sidebar';
 import { SPCTab } from './components/SPCTab';
 import { WebAdapterTab } from './components/WebAdapterTab';
@@ -65,6 +70,11 @@ const VALID_TABS: TabKey[] = [
   'line_balance',
   'fmea',
   'control_plan',
+  'msa',
+  'hypothesis',
+  'regression',
+  'reliability',
+  'doe',
   'live_monitor',
   'dashboard',
   'web_adapter',
@@ -577,6 +587,48 @@ export default function App() {
                 );
               }}
               lang={lang}
+            />
+          )}
+
+          {activeTab === 'msa' && (
+            <MSATab
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('msa', label, summary)}
+            />
+          )}
+
+          {activeTab === 'hypothesis' && (
+            <HypothesisTab
+              table={table}
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('hypothesis', label, summary)}
+            />
+          )}
+
+          {activeTab === 'regression' && (
+            <RegressionTab
+              table={table}
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('regression', label, summary)}
+            />
+          )}
+
+          {activeTab === 'reliability' && (
+            <ReliabilityTab
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('reliability', label, summary)}
+            />
+          )}
+
+          {activeTab === 'doe' && (
+            <DOETab
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('doe', label, summary)}
             />
           )}
 

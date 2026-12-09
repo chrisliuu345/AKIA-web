@@ -10,6 +10,27 @@ import {
 } from '../analysis/ie';
 import { analyzeSPC, type SPCChartType, type SPCResult } from '../analysis/spc';
 import {
+  analyzeAttributeAgreement,
+  analyzeFullFactorialDOE,
+  analyzeGageRR,
+  analyzeRegression,
+  analyzeWeibull,
+  runOneSampleTTest,
+  runOneWayAnova,
+  runTwoSampleTTest,
+  type AttributeAgreementResult,
+  type AttributeRow,
+  type DOEFactor,
+  type DOEResult,
+  type DOERun,
+  type GageRRObservation,
+  type GageRRResult,
+  type HypothesisResult,
+  type RegressionDegree,
+  type RegressionResult,
+  type WeibullResult,
+} from '../analysis/advancedStats';
+import {
   executeSandboxContract,
   SANDBOX_ENDPOINTS,
   type ContractExecutionResult,
@@ -562,4 +583,146 @@ export async function executeContractEndpoint(
       execution_source: 'standalone',
     },
   };
+}
+
+/* ==================== Phase 3 Bridge-First Advanced Contracts ==================== */
+
+export async function runGageRRContract(
+  input: { observations: GageRRObservation[]; tolerance: number | null },
+  config: BridgeConfig,
+): Promise<ContractResponse<GageRRResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/msa/gage-rr',
+    {
+      tolerance: input.tolerance,
+      observations: input.observations,
+    },
+    config,
+    () => analyzeGageRR(input.observations, input.tolerance),
+    (env) => {
+      const d = env?.data;
+      if (d && d.pctStudyVar && d.varComp && Array.isArray(d.anova)) {
+        return d as GageRRResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runAttributeMsaContract(
+  input: { rows: AttributeRow[] },
+  config: BridgeConfig,
+): Promise<ContractResponse<AttributeAgreementResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/msa/attribute',
+    { rows: input.rows },
+    config,
+    () => analyzeAttributeAgreement(input.rows),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.kappaVsStd === 'number') {
+        return d as AttributeAgreementResult;
+      }
+      return null;
+    },
+  );
+}
+
+export type HypothesisContractInput =
+  | { testType: 'one_sample_t'; values: number[]; mu0: number; alpha: number; name?: string }
+  | { testType: 'two_sample_t'; groupA: number[]; groupB: number[]; alpha: number; nameA?: string; nameB?: string }
+  | { testType: 'one_way_anova'; groups: { name: string; values: number[] }[]; alpha: number };
+
+export async function runHypothesisContract(
+  input: HypothesisContractInput,
+  config: BridgeConfig,
+): Promise<ContractResponse<HypothesisResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/stats/hypothesis',
+    input as unknown as Record<string, unknown>,
+    config,
+    () => {
+      if (input.testType === 'one_sample_t') {
+        return runOneSampleTTest(input.values, input.mu0, input.alpha, input.name);
+      }
+      if (input.testType === 'two_sample_t') {
+        return runTwoSampleTTest(input.groupA, input.groupB, input.alpha, input.nameA, input.nameB);
+      }
+      return runOneWayAnova(input.groups, input.alpha);
+    },
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.pValue === 'number' && Array.isArray(d.groups)) {
+        return d as HypothesisResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runRegressionContract(
+  input: { xs: number[]; ys: number[]; degree: RegressionDegree; xLabel: string; yLabel: string },
+  config: BridgeConfig,
+): Promise<ContractResponse<RegressionResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/stats/regression',
+    {
+      degree: input.degree,
+      x_label: input.xLabel,
+      y_label: input.yLabel,
+      xs: input.xs,
+      ys: input.ys,
+    },
+    config,
+    () => analyzeRegression(input.xs, input.ys, input.degree, input.xLabel, input.yLabel),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.rSquared === 'number' && Array.isArray(d.points)) {
+        return d as RegressionResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runWeibullContract(
+  input: { failureTimes: number[] },
+  config: BridgeConfig,
+): Promise<ContractResponse<WeibullResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/reliability/weibull',
+    { failure_times: input.failureTimes },
+    config,
+    () => analyzeWeibull(input.failureTimes),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.beta === 'number' && typeof d.eta === 'number' && Array.isArray(d.survivalCurve)) {
+        return d as WeibullResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runDoeContract(
+  input: { factors: DOEFactor[]; runs: DOERun[]; goal: 'maximize' | 'minimize' },
+  config: BridgeConfig,
+): Promise<ContractResponse<DOEResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/doe/factorial',
+    {
+      goal: input.goal,
+      factors: input.factors,
+      runs: input.runs,
+    },
+    config,
+    () => analyzeFullFactorialDOE(input.factors, input.runs, input.goal),
+    (env) => {
+      const d = env?.data;
+      if (d && Array.isArray(d.effects) && d.optimalSetting) {
+        return d as DOEResult;
+      }
+      return null;
+    },
+  );
 }

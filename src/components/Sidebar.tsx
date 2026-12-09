@@ -5,6 +5,8 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Clock,
+  FlaskConical,
   Gauge,
   GitBranch,
   Home,
@@ -12,10 +14,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
+  Ruler,
+  Scale,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { APP_NAME, APP_VERSION } from '../analysis/constants';
 
@@ -27,6 +32,11 @@ export type TabKey =
   | 'line_balance'
   | 'fmea'
   | 'control_plan'
+  | 'msa'
+  | 'hypothesis'
+  | 'regression'
+  | 'reliability'
+  | 'doe'
   | 'live_monitor'
   | 'dashboard'
   | 'web_adapter';
@@ -90,6 +100,18 @@ const CATEGORIES: NavCategory[] = [
     ],
   },
   {
+    id: 'advanced',
+    labelZh: '高级统计与工程',
+    labelEn: 'Advanced Suite',
+    items: [
+      { key: 'msa', labelZh: 'MSA 测量系统', labelEn: 'MSA (Gage R&R)', icon: <Ruler className="h-3.5 w-3.5" /> },
+      { key: 'hypothesis', labelZh: '假设检验 / ANOVA', labelEn: 'Hypothesis / ANOVA', icon: <Scale className="h-3.5 w-3.5" /> },
+      { key: 'regression', labelZh: '回归分析', labelEn: 'Regression', icon: <TrendingUp className="h-3.5 w-3.5" /> },
+      { key: 'reliability', labelZh: '可靠性 Weibull', labelEn: 'Reliability / MTBF', icon: <Clock className="h-3.5 w-3.5" /> },
+      { key: 'doe', labelZh: 'DOE 实验设计', labelEn: 'DOE Factorial', icon: <FlaskConical className="h-3.5 w-3.5" /> },
+    ],
+  },
+  {
     id: 'monitoring',
     labelZh: '实时监控',
     labelEn: 'Monitoring',
@@ -134,6 +156,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     quality: true,
     ie: true,
     engineering: true,
+    advanced: true,
     monitoring: true,
     report: true,
     adapter: true,
