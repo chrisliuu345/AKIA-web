@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Activity,
   BarChart3,
+  CheckSquare,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
@@ -16,11 +17,14 @@ import {
   Radio,
   Ruler,
   Scale,
+  Search,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Timer,
   Trash2,
   TrendingUp,
+  Workflow,
 } from 'lucide-react';
 import { APP_NAME, APP_VERSION } from '../analysis/constants';
 
@@ -28,10 +32,13 @@ export type TabKey =
   | 'home'
   | 'spc'
   | 'capability'
+  | 'aql'
   | 'oee'
   | 'line_balance'
+  | 'ie_extended'
   | 'fmea'
   | 'control_plan'
+  | 'quality_loop'
   | 'msa'
   | 'hypothesis'
   | 'regression'
@@ -53,6 +60,7 @@ interface SidebarProps {
   activeTab: TabKey;
   onNavigate: (tab: TabKey) => void;
   onOpenDiagnosis: () => void;
+  onOpenCommandPalette: () => void;
   history: HistoryEntry[];
   onClearHistory: () => void;
   lang: 'zh' | 'en';
@@ -79,6 +87,7 @@ const CATEGORIES: NavCategory[] = [
     items: [
       { key: 'spc', labelZh: 'SPC 控制图', labelEn: 'SPC Charts', icon: <Activity className="h-3.5 w-3.5" /> },
       { key: 'capability', labelZh: '过程能力', labelEn: 'Capability', icon: <BarChart3 className="h-3.5 w-3.5" /> },
+      { key: 'aql', labelZh: 'AQL 抽样检验', labelEn: 'AQL Sampling', icon: <CheckSquare className="h-3.5 w-3.5" /> },
     ],
   },
   {
@@ -88,6 +97,7 @@ const CATEGORIES: NavCategory[] = [
     items: [
       { key: 'oee', labelZh: 'OEE 分析', labelEn: 'OEE Analysis', icon: <Gauge className="h-3.5 w-3.5" /> },
       { key: 'line_balance', labelZh: '线平衡', labelEn: 'Line Balance', icon: <SlidersHorizontal className="h-3.5 w-3.5" /> },
+      { key: 'ie_extended', labelZh: '工时 / SMED', labelEn: 'Time Study / SMED', icon: <Timer className="h-3.5 w-3.5" /> },
     ],
   },
   {
@@ -97,6 +107,7 @@ const CATEGORIES: NavCategory[] = [
     items: [
       { key: 'fmea', labelZh: 'FMEA', labelEn: 'FMEA', icon: <ShieldAlert className="h-3.5 w-3.5" /> },
       { key: 'control_plan', labelZh: '控制计划', labelEn: 'Control Plan', icon: <ClipboardCheck className="h-3.5 w-3.5" /> },
+      { key: 'quality_loop', labelZh: '帕累托 / 8D', labelEn: 'Pareto / 8D Loop', icon: <Workflow className="h-3.5 w-3.5" /> },
     ],
   },
   {
@@ -146,6 +157,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onNavigate,
   onOpenDiagnosis,
+  onOpenCommandPalette,
   history,
   onClearHistory,
   lang,
@@ -214,7 +226,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* Home item */}
           <button
             onClick={() => onNavigate('home')}
-            className={`mb-2 flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
+            className={`mb-1.5 flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm transition-colors ${
               activeTab === 'home'
                 ? 'bg-[#2A2A2A] text-[#EDEDED]'
                 : 'text-[#EDEDED] hover:bg-[#242424]'
@@ -222,6 +234,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <Home className="h-4 w-4 text-[#A3A3A3]" />
             <span>{lang === 'zh' ? '首页' : 'Home'}</span>
+          </button>
+
+          {/* Command Palette quick jump */}
+          <button
+            onClick={onOpenCommandPalette}
+            className="akia-btn-secondary mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-[#2C2C2C] bg-[#141414] px-2.5 py-1.5 text-xs text-[#8C8C8C] hover:border-[#4A4A4A] hover:text-[#EDEDED]"
+            title={lang === 'zh' ? '打开命令面板 (Ctrl+K)' : 'Open Command Palette (Ctrl+K)'}
+          >
+            <span className="flex items-center gap-1.5">
+              <Search className="h-3.5 w-3.5" />
+              <span>{lang === 'zh' ? '命令面板…' : 'Quick jump…'}</span>
+            </span>
+            <kbd className="rounded bg-[#222222] px-1 py-0.5 font-mono text-[10px] text-[#737373]">
+              ⌘K
+            </kbd>
           </button>
 
           {/* Categories */}

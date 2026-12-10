@@ -31,6 +31,22 @@ import {
   type WeibullResult,
 } from '../analysis/advancedStats';
 import {
+  analyzeAQLPlan,
+  analyzePareto,
+  analyzeSMED,
+  analyzeTimeStudy,
+  type AQLInspectionLevel,
+  type AQLPlanResult,
+  type AQLSeverity,
+  type AQLValue,
+  type ParetoItemInput,
+  type ParetoResult,
+  type SMEDResult,
+  type SMEDStep,
+  type TimeStudyElement,
+  type TimeStudyResult,
+} from '../analysis/qualityEngineering';
+import {
   executeSandboxContract,
   SANDBOX_ENDPOINTS,
   type ContractExecutionResult,
@@ -721,6 +737,113 @@ export async function runDoeContract(
       const d = env?.data;
       if (d && Array.isArray(d.effects) && d.optimalSetting) {
         return d as DOEResult;
+      }
+      return null;
+    },
+  );
+}
+
+/* ==================== Phase 4 Bridge-First Quality Loop & IE Contracts ==================== */
+
+export async function runAqlContract(
+  input: {
+    lotSize: number;
+    inspectionLevel: AQLInspectionLevel;
+    aql: AQLValue;
+    severity: AQLSeverity;
+  },
+  config: BridgeConfig,
+): Promise<ContractResponse<AQLPlanResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/quality/aql',
+    {
+      lot_size: input.lotSize,
+      inspection_level: input.inspectionLevel,
+      aql: input.aql,
+      severity: input.severity,
+    },
+    config,
+    () => analyzeAQLPlan(input.lotSize, input.inspectionLevel, input.aql, input.severity),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.sampleSize === 'number' && typeof d.ac === 'number' && Array.isArray(d.ocCurve)) {
+        return d as AQLPlanResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runParetoContract(
+  input: { items: ParetoItemInput[] },
+  config: BridgeConfig,
+): Promise<ContractResponse<ParetoResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/quality/pareto',
+    { items: input.items },
+    config,
+    () => analyzePareto(input.items),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.totalCount === 'number' && Array.isArray(d.rows)) {
+        return d as ParetoResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runTimeStudyContract(
+  input: {
+    elements: TimeStudyElement[];
+    allowancePct: number;
+    shiftHours: number;
+    targetDailyOutput: number;
+  },
+  config: BridgeConfig,
+): Promise<ContractResponse<TimeStudyResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/ie/time-study',
+    {
+      allowance_pct: input.allowancePct,
+      shift_hours: input.shiftHours,
+      target_daily_output: input.targetDailyOutput,
+      elements: input.elements,
+    },
+    config,
+    () =>
+      analyzeTimeStudy(
+        input.elements,
+        input.allowancePct,
+        input.shiftHours,
+        input.targetDailyOutput,
+      ),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.totalStandardTimeSec === 'number' && Array.isArray(d.elements)) {
+        return d as TimeStudyResult;
+      }
+      return null;
+    },
+  );
+}
+
+export async function runSmedContract(
+  input: { steps: SMEDStep[]; changeoversPerMonth: number },
+  config: BridgeConfig,
+): Promise<ContractResponse<SMEDResult>> {
+  return runWithBridgeFallback(
+    '/api/v1/ie/smed',
+    {
+      changeovers_per_month: input.changeoversPerMonth,
+      steps: input.steps,
+    },
+    config,
+    () => analyzeSMED(input.steps, input.changeoversPerMonth),
+    (env) => {
+      const d = env?.data;
+      if (d && typeof d.beforeInternalMin === 'number' && typeof d.afterInternalMin === 'number') {
+        return d as SMEDResult;
       }
       return null;
     },

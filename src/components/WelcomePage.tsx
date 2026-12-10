@@ -1,6 +1,8 @@
-import React, { useRef } from 'react';
-import { APP_FULL_NAME } from '../analysis/constants';
+import React, { useRef, useState } from 'react';
+import { BookOpen, ExternalLink } from 'lucide-react';
+import { APP_FULL_NAME, APP_VERSION } from '../analysis/constants';
 import type { TabKey } from './Sidebar';
+import { UserGuideModal } from './UserGuideModal';
 
 export interface RecentDatasetItem {
   id: string;
@@ -27,6 +29,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
   recentItems,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -192,7 +195,37 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
             </div>
           )}
         </section>
+        {/* Footer documentation & guide link */}
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[#262626] pt-4 text-xs text-[#737373]">
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="group inline-flex items-center gap-1.5 text-[#A3A3A3] transition-colors hover:text-[#EDEDED]"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-[#8EABEA]" />
+              <span className="underline-offset-4 group-hover:underline">
+                {lang === 'zh' ? '使用指南' : 'User Guide'}
+              </span>
+            </button>
+            <a
+              href="/help/guide.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group inline-flex items-center gap-1 text-[11px] text-[#737373] transition-colors hover:text-[#D4D4D4]"
+              title={lang === 'zh' ? '在新标签页打开完整 HTML 使用指南' : 'Open full HTML guide in new tab'}
+            >
+              <span>{lang === 'zh' ? '独立文档 (guide.html)' : 'Standalone HTML (guide.html)'}</span>
+              <ExternalLink className="h-3 w-3 opacity-75 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </a>
+          </div>
+          <span className="text-[11px] text-[#666666] tabular-nums">
+            AKIA-web v{APP_VERSION} · Apache-2.0
+          </span>
+        </footer>
       </div>
+
+      <UserGuideModal open={guideOpen} lang={lang} onClose={() => setGuideOpen(false)} />
     </div>
   );
 };

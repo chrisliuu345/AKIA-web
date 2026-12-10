@@ -23,20 +23,25 @@ import {
   type BridgeConfig,
   type BridgeHealthResult,
 } from './api/akiaClient';
+import { AQLTab } from './components/AQLTab';
 import { BridgeSettingsModal } from './components/BridgeSettingsModal';
 import { CapabilityTab } from './components/CapabilityTab';
+import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DashboardTab } from './components/DashboardTab';
 import { DOETab } from './components/DOETab';
 import { FMEATab } from './components/FMEATab';
 import { HypothesisTab } from './components/HypothesisTab';
+import { IEExtendedTab } from './components/IEExtendedTab';
 import { LineBalanceTab } from './components/LineBalanceTab';
 import { LiveMonitorTab } from './components/LiveMonitorTab';
 import { MSATab } from './components/MSATab';
 import { OEETab } from './components/OEETab';
+import { QualityLoopTab } from './components/QualityLoopTab';
 import { RegressionTab } from './components/RegressionTab';
 import { ReliabilityTab } from './components/ReliabilityTab';
 import { Sidebar, type HistoryEntry, type TabKey } from './components/Sidebar';
 import { SPCTab } from './components/SPCTab';
+import { UserGuideModal } from './components/UserGuideModal';
 import { WebAdapterTab } from './components/WebAdapterTab';
 import { WelcomePage, type RecentDatasetItem } from './components/WelcomePage';
 import {
@@ -66,10 +71,13 @@ const VALID_TABS: TabKey[] = [
   'home',
   'spc',
   'capability',
+  'aql',
   'oee',
   'line_balance',
+  'ie_extended',
   'fmea',
   'control_plan',
+  'quality_loop',
   'msa',
   'hypothesis',
   'regression',
@@ -146,6 +154,8 @@ export default function App() {
   const [bridgeConfig, setBridgeConfig] = useState<BridgeConfig>(() => loadBridgeConfig());
   const [bridgeHealth, setBridgeHealth] = useState<BridgeHealthResult | null>(null);
   const [bridgeModalOpen, setBridgeModalOpen] = useState<boolean>(false);
+  const [paletteOpen, setPaletteOpen] = useState<boolean>(false);
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
 
   const topUploadRef = useRef<HTMLInputElement | null>(null);
   const snapshotUploadRef = useRef<HTMLInputElement | null>(null);
@@ -197,6 +207,18 @@ export default function App() {
       // ignore storage restrictions
     }
   }, [lang]);
+
+  // Global Ctrl+K / Cmd+K Command Palette shortcut
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Allow Esc key to cleanly exit TV Kiosk mode
   useEffect(() => {
@@ -358,6 +380,7 @@ export default function App() {
           activeTab={activeTab}
           onNavigate={setActiveTab}
           onOpenDiagnosis={handleOpenDiagnosis}
+          onOpenCommandPalette={() => setPaletteOpen(true)}
           history={history}
           onClearHistory={() => setHistory([])}
           lang={lang}
@@ -545,6 +568,14 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'aql' && (
+            <AQLTab
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('aql', label, summary)}
+            />
+          )}
+
           {activeTab === 'oee' && (
             <OEETab
               resources={oeeResources}
@@ -562,6 +593,14 @@ export default function App() {
               bridgeConfig={bridgeConfig}
               lang={lang}
               onComputed={(res) => setLbResult(res)}
+            />
+          )}
+
+          {activeTab === 'ie_extended' && (
+            <IEExtendedTab
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('ie_extended', label, summary)}
             />
           )}
 
@@ -587,6 +626,14 @@ export default function App() {
                 );
               }}
               lang={lang}
+            />
+          )}
+
+          {activeTab === 'quality_loop' && (
+            <QualityLoopTab
+              bridgeConfig={bridgeConfig}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('quality_loop', label, summary)}
             />
           )}
 
@@ -697,6 +744,25 @@ export default function App() {
         onExportSnapshot={handleExportSnapshot}
         onImportSnapshotFile={handleImportSnapshotFile}
       />
+
+      <CommandPaletteModal
+        open={paletteOpen}
+        lang={lang}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={setActiveTab}
+        onOpenDiagnosis={handleOpenDiagnosis}
+        onLoadSample={handleLoadSample}
+        onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+        onOpenBridgeSettings={() => setBridgeModalOpen(true)}
+        onExportSnapshot={handleExportSnapshot}
+        onOpenGuide={() => setGuideOpen(true)}
+        onOpenTvKiosk={() => {
+          setActiveTab('live_monitor');
+          handleToggleKiosk();
+        }}
+      />
+
+      <UserGuideModal open={guideOpen} lang={lang} onClose={() => setGuideOpen(false)} />
 
       {/* Subtle AKIA Toast */}
       {toast && (

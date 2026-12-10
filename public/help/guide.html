@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AKIA 使用指南 — 开源个人 IE 与质量分析工作区</title>
+    <style>
+      :root {
+        --bg: #141414;
+        --panel: #1c1c1c;
+        --border: #2c2c2c;
+        --text: #ededed;
+        --muted: #a3a3a3;
+        --accent: #8eabea;
+        --ok: #3e9b68;
+        --warn: #c4922a;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        line-height: 1.65;
+        font-size: 14px;
+      }
+      .wrap {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 40px 24px 72px;
+      }
+      header {
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 20px;
+        margin-bottom: 28px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0;
+        font-size: 13px;
+      }
+      nav.toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 20px 0 32px;
+      }
+      nav.toc a {
+        color: var(--muted);
+        text-decoration: none;
+        border: 1px solid var(--border);
+        background: var(--panel);
+        padding: 5px 11px;
+        border-radius: 7px;
+        font-size: 12px;
+      }
+      nav.toc a:hover {
+        color: var(--text);
+        border-color: #555;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 20px 22px;
+        margin-bottom: 18px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--text);
+      }
+      h3 {
+        margin: 14px 0 6px;
+        font-size: 13.5px;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 10px;
+        color: #d4d4d4;
+      }
+      ul,
+      ol {
+        margin: 0 0 10px;
+        padding-left: 20px;
+        color: #d4d4d4;
+      }
+      li {
+        margin-bottom: 5px;
+      }
+      code {
+        background: #141414;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 1px 6px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        color: var(--accent);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 8px;
+        font-size: 12.5px;
+      }
+      th,
+      td {
+        border: 1px solid var(--border);
+        padding: 8px 10px;
+        text-align: left;
+      }
+      th {
+        background: #171717;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      footer {
+        margin-top: 32px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      @media print {
+        body {
+          background: #fff;
+          color: #111;
+        }
+        section {
+          background: #fff;
+          border-color: #ddd;
+          break-inside: avoid;
+        }
+        p,
+        li {
+          color: #222;
+        }
+        code {
+          background: #f4f4f4;
+          color: #1d4ed8;
+          border-color: #ddd;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>AKIA 使用指南（User Guide）</h1>
+        <p class="subtitle">
+          AKIA-web v4.7.0 · 开源个人 IE 与质量分析工作区（AKIA 本地桌面软件 Web 孪生与拓展端 · Apache-2.0）
+        </p>
+        <nav class="toc">
+          <a href="#quickstart">1. 快速入门与数据导入</a>
+          <a href="#spc-cap">2. SPC 与过程能力</a>
+          <a href="#ie-fmea">3. IE 工具与 FMEA</a>
+          <a href="#advanced">4. 高级统计与工程模块</a>
+          <a href="#live-tv">5. 实时看板与大屏模式</a>
+          <a href="#bridge">6. 本地桥接与工作区快照</a>
+        </nav>
+      </header>
+
+      <section id="quickstart">
+        <h2>1. 快速入门与本地数据导入</h2>
+        <p>
+          AKIA-web 延续 AKIA 桌面软件“无账号、本地优先”的原则：您导入的所有 Excel（<code>.xlsx</code> /
+          <code>.xls</code> / <code>.xlsm</code>）与 CSV 文件均在浏览器内存本地解析，不会上传至任何第三方服务器。
+        </p>
+        <ol>
+          <li>在欢迎页点击<strong>导入工作表</strong>选择本地测量数据，或点击<strong>加载示例工作区</strong>体验内置的精密轴套 60 组实测与 IE 产线示例。</li>
+          <li>如果 Excel 包含多个工作表（Sheet），可在顶部栏直接下拉切换当前工作表。</li>
+          <li>在左侧导航底部可一键热切换 <strong>简体中文 / English</strong> 界面语言，无需刷新页面。</li>
+          <li>点击<strong>智能诊断</strong>或进入 <strong>Dashboard</strong>，可一键汇总 SPC、过程能力、OEE、线平衡与 FMEA 诊断结果，并支持导出 A4 PDF、独立 HTML、多表 Excel 与 JSON 报告。</li>
+        </ol>
+      </section>
+
+      <section id="spc-cap">
+        <h2>2. SPC 控制图与过程能力分析</h2>
+        <h3>SPC 控制图</h3>
+        <ul>
+          <li>支持 <strong>I-MR</strong>（单值-移动极差图）、<strong>XBar-R</strong>（均值-极差图）及 <strong>XBar-S</strong>（均值-标准差图），采用标准 ASTM / AIAG 控制图系数（A2、D3、D4、A3、B3、B4、d2、c4）。</li>
+          <li>自动检测 <strong>Nelson 八大判异规则</strong>，并在控制图与明细表中高亮标出失控点及触发规则编号。</li>
+        </ul>
+        <h3>过程能力分析</h3>
+        <ul>
+          <li>输入规格上限（USL）、规格下限（LSL）与目标值（Target），实时计算 <code>Cp</code>、<code>Cpk</code>、<code>Pp</code>、<code>Ppk</code>、<code>Cpm</code>、预期良率、PPM 及 Sigma 水平。</li>
+          <li>内置 Jarque-Bera 正态性检验，直方图叠加组内/整体正态拟合曲线与规格限标注。</li>
+        </ul>
+      </section>
+
+      <section id="ie-fmea">
+        <h2>3. IE 工业工程工具包与 FMEA / 控制计划</h2>
+        <ul>
+          <li><strong>OEE 综合效率分析</strong>：按机台/班次/产线维度加权计算时间开动率（A）× 性能开动率（P）× 良品率（Q），拆解计划停机、故障/换模、速度损失与不良损失。</li>
+          <li><strong>产线平衡（Line Balance）</strong>：基于 LPT 启发式与工序前置约束自动排线，对比改善前后工位数、瓶颈节拍与线平衡率山积图。</li>
+          <li><strong>PFMEA / DFMEA 与控制计划</strong>：编辑失效模式与 S/O/D 评分自动计算 RPN 并分级（极高 ≥ 200 / 高 ≥ 100），支持一键向下游生成标准控制计划（Control Plan）。</li>
+        </ul>
+      </section>
+
+      <section id="advanced">
+        <h2>4. 高级统计与工程模块（Phase 3）</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>模块</th>
+              <th>核心方法</th>
+              <th>典型应用场景</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>MSA 测量系统分析</strong></td>
+              <td>交叉双因素 ANOVA Gage R&amp;R、属性一致性 Cohen's κ</td>
+              <td>评估量具重复性/再现性（%SV &lt; 10% 合格，ndc ≥ 5）及目检员一致性</td>
+            </tr>
+            <tr>
+              <td><strong>假设检验</strong></td>
+              <td>单样本 t 检验、Welch 双样本 t 检验、单因素 ANOVA</td>
+              <td>验证工艺均值偏移、新旧材料差异及多机台/多供应商均值显著性</td>
+            </tr>
+            <tr>
+              <td><strong>回归分析</strong></td>
+              <td>线性 / 二次多项式 OLS、系数 t 检验、Durbin-Watson</td>
+              <td>建立工艺参数（温度/转速）与质量特性（磨损/尺寸）的量化响应模型</td>
+            </tr>
+            <tr>
+              <td><strong>可靠性分析</strong></td>
+              <td>2 参数 Weibull（Benard 中位秩）、MTBF、B10/B50/B90</td>
+              <td>识别早期失效（β &lt; 1）、偶然失效（β ≈ 1）或磨损失效（β &gt; 1）并计算任务可靠度 R(t)</td>
+            </tr>
+            <tr>
+              <td><strong>DOE 实验设计</strong></td>
+              <td>2² / 2³ 全因子正交试验、主效应与交互效应帕累托</td>
+              <td>筛选关键工艺因子与交互作用，给出最大化/最小化目标下的最优因子组合</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="live-tv">
+        <h2>5. 实时 SPC 看板与车间大屏模式</h2>
+        <ul>
+          <li>支持在内置模拟流与本地 AKIA 宿主 <code>server/app.py</code> WebSocket 总线（<code>ws://</code> / <code>wss://</code>）之间切换，具备协议校验、指数退避重连及断线回退能力。</li>
+          <li>点击顶栏或看板中的<strong>大屏模式</strong>可进入无侧栏车间 TV/平板全屏视图（按 <code>Esc</code> 退出），并可复制带 <code>?tab=live_monitor&amp;tv=1&amp;readonly=1</code> 的只读直达链接用于车间局域网投屏。</li>
+        </ul>
+      </section>
+
+      <section id="bridge">
+        <h2>6. 本地 FastAPI 桥接与跨端工作区快照</h2>
+        <ul>
+          <li><strong>离线本地模式（Standalone）</strong>：全部统计算法在浏览器端独立运行，算法精度与 AKIA Python 引擎保持已知值对等。</li>
+          <li><strong>本地桥接模式（FastAPI Bridge）</strong>：在顶栏点击引擎状态按钮，配置本地 AKIA 宿主地址（如 <code>http://127.0.0.1:8000</code>）与可选会话级局域网令牌（<code>X-AKIA-Token</code>，仅保存在当前浏览器会话内存中，不导出到快照），即可将 <code>/api/v1/*</code> 请求直连本地 Python 引擎。</li>
+          <li><strong>工作区快照（<code>.akia-web.json</code>）</strong>：顶栏支持一键导出/恢复完整工作区快照（包含当前数据表、OEE、线平衡、FMEA 与控制计划），便于在桌面端与 Web 端之间安全流转分析上下文。</li>
+        </ul>
+      </section>
+
+      <footer>
+        <span>AKIA-web v4.7.0 · Companion Web Twin &amp; Extension for AKIA</span>
+        <span>Licensed under Apache License 2.0</span>
+      </footer>
+    </div>
+  </body>
+</html>

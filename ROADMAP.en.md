@@ -20,3 +20,10 @@
 
 - **Bridge-First + Offline-Parity Advanced Suite**: Delivered **MSA** (Crossed Two-Way ANOVA Gage R&R & Attribute Cohen's Kappa), **Hypothesis Testing** (One-Sample t, Welch Two-Sample t, One-Way ANOVA), **Regression Analysis** (Linear & Quadratic OLS with residual diagnostics), **Reliability Analysis** (2-Parameter Weibull via Benard median ranks, MTBF, and B10/B50/B90 survival curve), and **DOE** (`2^2`/`2^3` Full Factorial orthogonal matrices, Pareto effect ranking, and optimal setting recommendation)—all unified under `/api/v1/*` (`schema_version: "1.0"`).
 - **Known-Value Parity Test Expansion**: Added `src/analysis/__tests__/phase3.test.ts` validating special distribution p-values (Gamma / Student-t / F), AIAG Gage R&R, Cohen's Kappa, t-test & ANOVA known sums of squares, linear/quadratic OLS recovery, synthetic Weibull parameter recovery, and exact `2^k` orthogonal contrasts.
+
+## Phase 4 — Quality Engineering Loop, ISO 2859-1 AQL & IE Deep Toolkit (Completed)
+
+- **ISO 2859-1 / GB/T 2828.1 AQL Acceptance Sampling**: Implemented full code-letter lookup, Normal/Tightened/Reduced inspection plans with standard arrow redirection, exact Binomial OC curves, LTPD/AOQL risk metrics, and instant lot accept/reject simulation.
+- **Quality Improvement Loop (Pareto · 6M Fishbone · 8D)**: Delivered 80/20 Pareto ranking with cost impact, live-rendered 6M Ishikawa Fishbone canvas diagram, and D1–D8 closed-loop tracking with JSON export.
+- **IE Deep Toolkit & Global Command Palette**: Added stopwatch Time Study (Normal/Standard Time, UPPH, operator headcount) and SMED changeover optimizer (Internal-to-External conversion & annual recovered hours), unified with a global `Ctrl+K` / `⌘K` Command Palette and built-in User Guide (`guide.html`).
+- **Phase 4 Known-Value Tests**: Added `src/analysis/__tests__/phase4.test.ts` verifying ISO 2859-1 reference tables and arrow redirection, exact Binomial CDF, Pareto 80/20, Time Study, SMED savings, and `/api/v1/*` contract envelopes.
