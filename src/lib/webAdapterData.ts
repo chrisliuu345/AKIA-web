@@ -1,7 +1,25 @@
+import {
+  analyzeRegression,
+  analyzeWeibull,
+  type RegressionDegree,
+} from '../analysis/advancedStats';
 import { analyzeNormalCapability } from '../analysis/capability';
 import { calcRpn, generateControlPlanRows, type FMEAItem } from '../analysis/fmea';
 import { analyzeLineBalance, analyzeOEE, type ProcessStep, type ResourceRow } from '../analysis/ie';
+import {
+  analyzeAQLPlan,
+  analyzePareto,
+  analyzeSMED,
+  analyzeTimeStudy,
+  createSampleParetoItems,
+  createSampleSMEDSteps,
+  createSampleTimeStudyElements,
+  type AQLInspectionLevel,
+  type AQLSeverity,
+  type AQLValue,
+} from '../analysis/qualityEngineering';
 import { analyzeSPC, type SPCChartType } from '../analysis/spc';
+import { analyzeVSM, createMachiningVSMTemplate, type VSMConfig } from '../analysis/vsmEngine';
 import { extractNumericSeries, type DataTable } from './dataLoader';
 
 export type MigrationStage = 'v4.8_core' | 'v4.9_next' | 'desktop_only';
@@ -43,6 +61,23 @@ export const DEFAULT_ESTIMATOR_OPTIONS: EstimatorOptions = {
 
 export const INITIAL_MIGRATION_MODULES: ModuleMigrationItem[] = [
   {
+    id: 'data_explorer',
+    nameZh: 'Data Explorer 数据清洗与探索交互台（Web 原生）',
+    nameEn: 'Data Explorer Interactive Cleaning & EDA (Web Native)',
+    categoryZh: '数据与探索',
+    categoryEn: 'Data & EDA',
+    stage: 'v4.8_core',
+    includedInV48: true,
+    migratable: true,
+    difficulty: 'low',
+    backendDays: 0.5,
+    frontendDays: 2.5,
+    qaDays: 0.5,
+    pythonSource: 'AKIA-web Phase 5 · dataExplorer.ts',
+    notesZh: '已完成：在线编辑清洗、IQR/Z-score 离群剔除、箱线图、Pearson 热力图、全站实时同步与一键还原',
+    notesEn: 'Delivered: Inline cleaning, IQR/Z-score outliers, boxplots, Pearson heatmap, live global sync & restore',
+  },
+  {
     id: 'spc',
     nameZh: 'SPC 控制图 (I-MR / XBar-R / XBar-S)',
     nameEn: 'SPC Control Charts (I-MR / XBar-R / XBar-S)',
@@ -56,8 +91,8 @@ export const INITIAL_MIGRATION_MODULES: ModuleMigrationItem[] = [
     frontendDays: 2.5,
     qaDays: 0.5,
     pythonSource: 'analysis/spc/imr.py · xbar_r.py · _rules.py',
-    notesZh: '零 Qt 依赖，直接复用 Nelson 八大判异规则与已知值单测',
-    notesEn: 'Qt-free engine; reuses all 8 Nelson rules & known-value tests',
+    notesZh: '已完成：Nelson 八大判异规则 + 异常一键带入 8D 闭环',
+    notesEn: 'Delivered: All 8 Nelson rules + one-click anomaly handoff into 8D loop',
   },
   {
     id: 'capability',
@@ -73,8 +108,25 @@ export const INITIAL_MIGRATION_MODULES: ModuleMigrationItem[] = [
     frontendDays: 2.0,
     qaDays: 0.5,
     pythonSource: 'analysis/capability/normal_cap.py · auto_cap.py',
-    notesZh: '含正态性检验与直方图分布数据，API 可同步扩展 Box-Cox / Johnson',
-    notesEn: 'Normal + histogram bins; FastAPI bridge easily adds Box-Cox/Johnson',
+    notesZh: '已完成：防重叠标注直方图、Jarque-Bera 正态性检验与 Cpk 失格一键带入 8D',
+    notesEn: 'Delivered: Collision-free histogram, Jarque-Bera test & one-click Cpk escalation to 8D',
+  },
+  {
+    id: 'aql',
+    nameZh: 'AQL 计数抽样检验 (ISO 2859-1 / GB/T 2828.1)',
+    nameEn: 'AQL Acceptance Sampling (ISO 2859-1)',
+    categoryZh: '质量分析',
+    categoryEn: 'Quality',
+    stage: 'v4.8_core',
+    includedInV48: true,
+    migratable: true,
+    difficulty: 'low',
+    backendDays: 1.0,
+    frontendDays: 1.5,
+    qaDays: 0.5,
+    pythonSource: 'analysis/sampling/aql.py · Phase 4',
+    notesZh: '已完成：字码查表、正常/加严/放宽箭头重定向与精确二项 OC 曲线',
+    notesEn: 'Delivered: Code-letter lookup, arrow redirection & exact Binomial OC curve',
   },
   {
     id: 'oee',
@@ -90,8 +142,8 @@ export const INITIAL_MIGRATION_MODULES: ModuleMigrationItem[] = [
     frontendDays: 2.0,
     qaDays: 0.5,
     pythonSource: 'analysis/ie/oee.py',
-    notesZh: '加权聚合 A×P×Q，支持按车间/班次分组与在线台账编辑',
-    notesEn: 'Weighted A×P×Q with group/shift bucketing & editable ledger',
+    notesZh: '已完成：加权聚合 A×P×Q，支持按车间/班次分组与在线台账编辑',
+    notesEn: 'Delivered: Weighted A×P×Q with group/shift bucketing & editable ledger',
   },
   {
     id: 'line_balance',
@@ -107,8 +159,42 @@ export const INITIAL_MIGRATION_MODULES: ModuleMigrationItem[] = [
     frontendDays: 2.5,
     qaDays: 0.5,
     pythonSource: 'analysis/ie/line_balance.py',
-    notesZh: '需前端绘制改善前后山积图与节拍线，后续可挂接技能约束排班',
-    notesEn: 'Before/after Yamazumi charts + takt line; skill scheduling ready',
+    notesZh: '已完成：改善前后山积图对比与节拍线自动排工位',
+    notesEn: 'Delivered: Before/after Yamazumi charts & automated LPT station assignment',
+  },
+  {
+    id: 'vsm',
+    nameZh: 'VSM 价值流图交互画布与精益指标（Web 原生）',
+    nameEn: 'Interactive VSM Value Stream Canvas (Web Native)',
+    categoryZh: 'IE 工具',
+    categoryEn: 'IE Toolkit',
+    stage: 'v4.8_core',
+    includedInV48: true,
+    migratable: true,
+    difficulty: 'medium',
+    backendDays: 0.5,
+    frontendDays: 3.0,
+    qaDays: 0.5,
+    pythonSource: 'AKIA-web Phase 5 · vsmEngine.ts',
+    notesZh: '已完成：可点击工序卡片、WIP 库存三角、Lead Time/VA 阶梯、PCE %、瓶颈高亮与 PNG 导出',
+    notesEn: 'Delivered: Clickable process cards, WIP triangles, Lead Time ladder, PCE %, bottleneck alerts & PNG export',
+  },
+  {
+    id: 'ie_extended',
+    nameZh: '工时研究 (Time Study) & SMED 快速换模',
+    nameEn: 'Time Study & SMED Changeover Optimizer',
+    categoryZh: 'IE 工具',
+    categoryEn: 'IE Toolkit',
+    stage: 'v4.8_core',
+    includedInV48: true,
+    migratable: true,
+    difficulty: 'medium',
+    backendDays: 1.0,
+    frontendDays: 2.0,
+    qaDays: 0.5,
+    pythonSource: 'analysis/ie/time_study.py · smed.py · Phase 4',
+    notesZh: '已完成：标准工时 / UPPH / 定员核算与 SMED 内外作业转换仿真',
+    notesEn: 'Delivered: Standard Time / UPPH / headcount & SMED internal-to-external simulation',
   },
   {
     id: 'fmea_cp',
@@ -124,144 +210,144 @@ export const INITIAL_MIGRATION_MODULES: ModuleMigrationItem[] = [
     frontendDays: 2.5,
     qaDays: 0.5,
     pythonSource: 'core/fmea_engine.py',
-    notesZh: '行内编辑 S/O/D 自动重算 RPN，并一键生成控制计划行',
-    notesEn: 'Inline S/O/D RPN editing with one-click Control Plan generation',
+    notesZh: '已完成：行内编辑 S/O/D 自动重算 RPN，并一键生成控制计划行',
+    notesEn: 'Delivered: Inline S/O/D RPN editing with one-click Control Plan generation',
+  },
+  {
+    id: 'pareto_fishbone',
+    nameZh: '帕累托图 · 6M 鱼骨图 · 8D 异常闭环',
+    nameEn: 'Pareto, 6M Fishbone & 8D Quality Loop',
+    categoryZh: '工程工具',
+    categoryEn: 'Engineering',
+    stage: 'v4.8_core',
+    includedInV48: true,
+    migratable: true,
+    difficulty: 'medium',
+    backendDays: 1.0,
+    frontendDays: 2.5,
+    qaDays: 0.5,
+    pythonSource: 'analysis/quality/eight_d_engine.py · Phase 4–5',
+    notesZh: '已完成：80/20 排列图、6M 鱼骨图 Canvas、D1–D8 闭环，支持接收 SPC/能力/Data Explorer 异常带入',
+    notesEn: 'Delivered: 80/20 Pareto, 6M Fishbone canvas, D1–D8 loop receiving live anomaly escalations',
   },
   {
     id: 'msa',
-    nameZh: 'MSA 测量系统分析 (Gage R&R / 属性一致)',
-    nameEn: 'MSA (Gage R&R / Attribute Agreement)',
-    categoryZh: '质量分析',
-    categoryEn: 'Quality',
-    stage: 'v4.9_next',
-    includedInV48: false,
+    nameZh: 'MSA 测量系统分析 (Gage R&R / 属性 Kappa)',
+    nameEn: 'MSA (Gage R&R ANOVA / Attribute Kappa)',
+    categoryZh: '高级统计',
+    categoryEn: 'Advanced Suite',
+    stage: 'v4.8_core',
+    includedInV48: true,
     migratable: true,
     difficulty: 'medium',
     backendDays: 1.5,
     frontendDays: 2.5,
     qaDays: 0.5,
-    pythonSource: 'analysis/msa/gage_rr.py · attribute_agree.py',
-    notesZh: '依赖三列映射（操作员/零件/测量值），Python ANOVA 直接复用',
-    notesEn: '3-column mapping (operator/part/measurement); reuses Python ANOVA',
+    pythonSource: 'analysis/msa/gage_rr.py · attribute_agree.py · Phase 3',
+    notesZh: '已完成：交叉双因素 ANOVA Gage R&R (%StudyVar / ndc) 与属性一致 Cohen κ',
+    notesEn: 'Delivered: Crossed 2-Way ANOVA Gage R&R (%SV / ndc) & Attribute Cohen Kappa',
   },
   {
     id: 'hypothesis',
-    nameZh: '假设检验 (t 检验 / ANOVA / 方差齐性)',
-    nameEn: 'Hypothesis Testing (t-tests / ANOVA)',
-    categoryZh: '质量分析',
-    categoryEn: 'Quality',
-    stage: 'v4.9_next',
-    includedInV48: false,
+    nameZh: '假设检验 (单/双样本 t 检验 / 单因素 ANOVA)',
+    nameEn: 'Hypothesis Testing (t-tests / One-Way ANOVA)',
+    categoryZh: '高级统计',
+    categoryEn: 'Advanced Suite',
+    stage: 'v4.8_core',
+    includedInV48: true,
     migratable: true,
     difficulty: 'low',
     backendDays: 1.0,
     frontendDays: 1.5,
     qaDays: 0.5,
-    pythonSource: 'analysis/hypothesis/t_tests.py · anova.py',
-    notesZh: 'scipy 统计检验天然适合 FastAPI 桥接，前端仅需参数表单与结果表',
-    notesEn: 'SciPy tests bridge cleanly via REST; lightweight result tables',
-  },
-  {
-    id: 'doe',
-    nameZh: 'DOE 实验设计 (全因子 / CCD / Box-Behnken)',
-    nameEn: 'DOE (Factorial / CCD / Box-Behnken)',
-    categoryZh: '质量分析',
-    categoryEn: 'Quality',
-    stage: 'v4.9_next',
-    includedInV48: false,
-    migratable: true,
-    difficulty: 'high',
-    backendDays: 2.0,
-    frontendDays: 3.5,
-    qaDays: 1.0,
-    pythonSource: 'analysis/doe/factorial.py · response_surface.py',
-    notesZh: '含因子设计生成、主效应/交互效应图与等值线可视化',
-    notesEn: 'Design matrix generation plus main/interaction & contour plots',
+    pythonSource: 'analysis/hypothesis/t_tests.py · anova.py · Phase 3',
+    notesZh: '已完成：精确 t/F 分布 p 值计算，支持工作表直接选列检验',
+    notesEn: 'Delivered: Exact Student-t / F p-values with direct active-table column selection',
   },
   {
     id: 'regression',
-    nameZh: '回归分析与残差诊断',
-    nameEn: 'Linear & Multiple Regression',
-    categoryZh: '质量分析',
-    categoryEn: 'Quality',
-    stage: 'v4.9_next',
-    includedInV48: false,
+    nameZh: '回归分析与残差诊断 (线性 / 二次 OLS)',
+    nameEn: 'Regression & Residual Diagnostics (Linear / Quadratic)',
+    categoryZh: '高级统计',
+    categoryEn: 'Advanced Suite',
+    stage: 'v4.8_core',
+    includedInV48: true,
     migratable: true,
     difficulty: 'low',
     backendDays: 1.0,
     frontendDays: 2.0,
     qaDays: 0.5,
-    pythonSource: 'analysis/regression/linear_regression.py',
-    notesZh: '复用 statsmodels OLS 与残差四图数据输出',
-    notesEn: 'Reuses statsmodels OLS & residual diagnostic series',
+    pythonSource: 'analysis/regression/linear_regression.py · Phase 3',
+    notesZh: '已完成：OLS 拟合曲线、R² / 调整 R²、p 值及散点残差诊断图',
+    notesEn: 'Delivered: OLS fit curve, R² / Adj-R², p-values & residual diagnostic charts',
   },
   {
     id: 'reliability',
-    nameZh: '可靠性分析 (Weibull / MTBF / 生存曲线)',
-    nameEn: 'Reliability (Weibull / MTBF / Survival)',
-    categoryZh: '工程工具',
-    categoryEn: 'Engineering',
-    stage: 'v4.9_next',
-    includedInV48: false,
+    nameZh: '可靠性分析 (Weibull / MTBF / B10 生存曲线)',
+    nameEn: 'Reliability (Weibull / MTBF / B10 Survival)',
+    categoryZh: '高级统计',
+    categoryEn: 'Advanced Suite',
+    stage: 'v4.8_core',
+    includedInV48: true,
     migratable: true,
     difficulty: 'medium',
     backendDays: 1.5,
     frontendDays: 2.5,
     qaDays: 0.5,
-    pythonSource: 'analysis/reliability/weibull.py · mtbf.py',
-    notesZh: '直接复用 lifelines / scipy MLE，避免浏览器端数值迭代收敛问题',
-    notesEn: 'Reuses lifelines/scipy MLE without browser convergence issues',
+    pythonSource: 'analysis/reliability/weibull.py · mtbf.py · Phase 3',
+    notesZh: '已完成：2 参数 Weibull 中位秩拟合、MTBF、B10/B50/B90 及生存概率曲线',
+    notesEn: 'Delivered: 2-parameter Weibull median-rank fit, MTBF, B10/B50/B90 & survival curve',
   },
   {
-    id: 'pareto_fishbone',
-    nameZh: '帕累托图 / 鱼骨图 / 8D / PPAP 链路',
-    nameEn: 'Pareto, Fishbone, 8D & PPAP Chain',
-    categoryZh: '工程工具',
-    categoryEn: 'Engineering',
-    stage: 'v4.9_next',
-    includedInV48: false,
+    id: 'doe',
+    nameZh: 'DOE 实验设计 (2² / 2³ 全因子正交)',
+    nameEn: 'DOE Full Factorial (2² / 2³)',
+    categoryZh: '高级统计',
+    categoryEn: 'Advanced Suite',
+    stage: 'v4.8_core',
+    includedInV48: true,
     migratable: true,
-    difficulty: 'medium',
-    backendDays: 1.5,
+    difficulty: 'high',
+    backendDays: 2.0,
     frontendDays: 3.0,
     qaDays: 0.5,
-    pythonSource: 'analysis/quality/eight_d_engine.py · ppap_engine.py',
-    notesZh: '串联五链贯通闭环，支持项目上下文统一持久化',
-    notesEn: 'Completes the 5-chain quality workflow with shared project context',
-  },
-  {
-    id: 'ie_extended',
-    nameZh: '工时研究 / 工作抽样 / SMED / TPM / VSM',
-    nameEn: 'Time Study, Work Sampling, SMED, TPM, VSM',
-    categoryZh: 'IE 工具',
-    categoryEn: 'IE Toolkit',
-    stage: 'v4.9_next',
-    includedInV48: false,
-    migratable: true,
-    difficulty: 'medium',
-    backendDays: 2.5,
-    frontendDays: 4.5,
-    qaDays: 1.0,
-    pythonSource: 'analysis/ie/time_study.py · smed.py · vsm.py',
-    notesZh: '除 VSM 画布外均为标准表单 + 图表，边际适配成本低',
-    notesEn: 'Form + chart workflows except VSM canvas; low marginal effort',
+    pythonSource: 'analysis/doe/factorial.py · Phase 3',
+    notesZh: '已完成：正交编码表、效应帕累托排序与最优工艺水平组合推荐',
+    notesEn: 'Delivered: Orthogonal design matrix, Pareto effects & optimal factor recommendations',
   },
   {
     id: 'reports',
-    nameZh: '合规报告导出 (PDF / Word / Excel / PPTX)',
-    nameEn: 'Compliance Reports (PDF / Word / Excel / PPTX)',
+    nameZh: '合规报告导出 (A4 PDF / HTML / Excel / CSV) & PWA 静态发布',
+    nameEn: 'Reports (A4 PDF / HTML / Excel / CSV) & PWA Release',
     categoryZh: '分析报告',
-    categoryEn: 'Reports',
+    categoryEn: 'Reports & Packaging',
+    stage: 'v4.8_core',
+    includedInV48: true,
+    migratable: true,
+    difficulty: 'low',
+    backendDays: 0.5,
+    frontendDays: 1.5,
+    qaDays: 0.5,
+    pythonSource: 'output/ · Phase 2 & Phase 5 PWA/Static Release',
+    notesZh: '已完成：浏览器直出 A4 PDF/HTML/多表 Excel/CSV、PWA 离线安装与通用静态包',
+    notesEn: 'Delivered: A4 PDF/HTML/Excel/CSV export, offline PWA install & static release archives',
+  },
+  {
+    id: 'advanced_non_normal',
+    nameZh: '非正态 Box-Cox / Johnson 能力变换与响应面 CCD',
+    nameEn: 'Non-Normal Box-Cox / Johnson & RSM CCD',
+    categoryZh: '后续拓展',
+    categoryEn: 'Future Extension',
     stage: 'v4.9_next',
     includedInV48: false,
     migratable: true,
-    difficulty: 'low',
+    difficulty: 'medium',
     backendDays: 1.5,
-    frontendDays: 1.0,
+    frontendDays: 2.0,
     qaDays: 0.5,
-    pythonSource: 'output/pdf_report.py · word_report.py · excel_report.py',
-    notesZh: '由 FastAPI 直接流式下载服务端生成的 reportlab/docx 文件',
-    notesEn: 'FastAPI streams reportlab/python-docx exports directly to browser',
+    pythonSource: 'analysis/capability/non_normal.py · doe/response_surface.py',
+    notesZh: '按需渐进拓展：高阶非线性变换与 3D 响应面等值线分析',
+    notesEn: 'Optional future extension: non-normal transforms & 3D response surface contours',
   },
   {
     id: 'connectors',
@@ -335,13 +421,12 @@ export function computeEffortEstimate(
 
   const totalDays = Number((phaseADays + phaseBDays + phaseCDays + phaseDDays).toFixed(1));
   const effCapacity = Math.max(1, opts.engineers) * Math.max(1, opts.daysPerWeek);
-  // Parallel efficiency factor when > 1 engineer (coordination overhead)
   const parallelFactor = opts.engineers > 1 ? 0.85 : 1.0;
   const calendarWeeks = Number((totalDays / (effCapacity * parallelFactor)).toFixed(1));
 
   const hasHigh = selected.some((m) => m.difficulty === 'high');
   const overallDifficulty: DifficultyLevel =
-    hasHigh || selected.length >= 9 ? 'high' : selected.length >= 6 ? 'medium' : 'low';
+    hasHigh || selected.length >= 12 ? 'high' : selected.length >= 7 ? 'medium' : 'low';
 
   const phases: PhaseBreakdown[] = [
     {
@@ -367,22 +452,22 @@ export function computeEffortEstimate(
     {
       id: 'phase-c',
       phase: 'Phase C',
-      titleZh: 'React + Vite 网页工作台与图表',
-      titleEn: 'React + Vite Workbench & Canvas Charts',
+      titleZh: 'React + Vite 网页工作台与画布',
+      titleEn: 'React + Vite Workbench & Interactive Canvases',
       difficulty: 'medium',
       days: Number(phaseCDays.toFixed(1)),
-      detailZh: '暗色主题布局、Excel/CSV 导入选列、Canvas 高分屏图表与本地状态持久化',
-      detailEn: 'Dark workbench UI, Excel/CSV column picker, high-DPI Canvas charts & local persistence',
+      detailZh: '深/浅/跟随系统热切换、Data Explorer、VSM 价值流画布、高分屏图表与 8D 跨模块联动',
+      detailEn: 'Dark/Light/System themes, Data Explorer, VSM canvas, high-DPI charts & 8D anomaly handoff',
     },
     {
       id: 'phase-d',
       phase: 'Phase D',
-      titleZh: '单机/局域网打包与联调验收',
-      titleEn: 'Single-Host / LAN Packaging & Verification',
+      titleZh: 'PWA 离线安装与通用静态分发验收',
+      titleEn: 'PWA Offline Packaging & Static Release QA',
       difficulty: 'low',
       days: Number(phaseDDays.toFixed(1)),
-      detailZh: '一键启动脚本/打包入口、跨平台端口检测、边界值容错与端到端冒烟',
-      detailEn: 'Single-command launcher, port conflict guard, edge-case validation & E2E smoke',
+      detailZh: 'PWA Service Worker 预缓存、分包体积优化、SHA-256 校验静态 Release 包与已知值回归',
+      detailEn: 'PWA Service Worker cache, chunk splitting, SHA-256 static archives & parity test suite',
     },
   ];
 
@@ -398,7 +483,19 @@ export function computeEffortEstimate(
 
 /* ==================== API Contract Sandbox ==================== */
 
-export type SandboxEndpointId = 'spc' | 'capability' | 'oee' | 'line_balance' | 'fmea_cp';
+export type SandboxEndpointId =
+  | 'spc'
+  | 'capability'
+  | 'aql'
+  | 'pareto'
+  | 'oee'
+  | 'line_balance'
+  | 'time_study'
+  | 'smed'
+  | 'vsm'
+  | 'fmea_cp'
+  | 'regression'
+  | 'weibull';
 
 export interface SandboxEndpointDef {
   id: SandboxEndpointId;
@@ -421,17 +518,8 @@ export const SANDBOX_ENDPOINTS: SandboxEndpointDef[] = [
     fastApiSnippet: `@router.post("/api/v1/spc/analyze")
 def api_spc_analyze(req: SPCAnalyzeRequest):
     series = pd.Series(req.values, dtype=float)
-    if req.chart_type == "I-MR":
-        raw = imr.analyze(series)
-    elif req.chart_type == "XBar-S":
-        raw = xbar_s.analyze(series, subgroup_size=req.subgroup_size)
-    else:
-        raw = xbar_r.analyze(series, subgroup_size=req.subgroup_size)
-    return {
-        "schema_version": "1.0",
-        "status": "ok",
-        "data": sanitize_nan(raw),
-    }`,
+    raw = imr.analyze(series) if req.chart_type == "I-MR" else xbar_r.analyze(series, subgroup_size=req.subgroup_size)
+    return {"schema_version": "1.0", "status": "ok", "data": sanitize_nan(raw)}`,
   },
   {
     id: 'capability',
@@ -442,19 +530,32 @@ def api_spc_analyze(req: SPCAnalyzeRequest):
     pythonTarget: 'analysis.capability.normal_cap.analyze',
     fastApiSnippet: `@router.post("/api/v1/capability/normal")
 def api_normal_capability(req: CapabilityRequest):
-    series = pd.Series(req.values, dtype=float)
-    raw = normal_cap.analyze(
-        series,
-        usl=req.usl,
-        lsl=req.lsl,
-        target=req.target,
-        subgroup_size=req.subgroup_size,
-    )
-    return {
-        "schema_version": "1.0",
-        "status": "ok",
-        "data": sanitize_nan(raw),
-    }`,
+    raw = normal_cap.analyze(pd.Series(req.values, dtype=float), usl=req.usl, lsl=req.lsl, target=req.target)
+    return {"schema_version": "1.0", "status": "ok", "data": sanitize_nan(raw)}`,
+  },
+  {
+    id: 'aql',
+    method: 'POST',
+    path: '/api/v1/quality/aql',
+    labelZh: 'AQL 抽样方案 (ISO 2859-1)',
+    labelEn: 'AQL Sampling Plan (ISO 2859-1)',
+    pythonTarget: 'analysis.sampling.aql.analyze_plan',
+    fastApiSnippet: `@router.post("/api/v1/quality/aql")
+def api_aql_plan(req: AQLPlanRequest):
+    raw = aql.analyze_plan(req.lot_size, req.inspection_level, req.aql, req.severity)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
+  },
+  {
+    id: 'pareto',
+    method: 'POST',
+    path: '/api/v1/quality/pareto',
+    labelZh: '帕累托 80/20 关键少数分析',
+    labelEn: 'Pareto 80/20 Defect Analysis',
+    pythonTarget: 'analysis.quality.pareto.analyze',
+    fastApiSnippet: `@router.post("/api/v1/quality/pareto")
+def api_pareto(req: ParetoRequest):
+    raw = pareto.analyze(req.items)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
   },
   {
     id: 'oee',
@@ -465,13 +566,8 @@ def api_normal_capability(req: CapabilityRequest):
     pythonTarget: 'analysis.ie.oee.OEEEngine.analyze',
     fastApiSnippet: `@router.post("/api/v1/ie/oee")
 def api_oee_analyze(req: OEEAnalyzeRequest):
-    resources = [Resource(**r.model_dump()) for r in req.resources]
-    raw = OEEEngine().analyze(resources, group_by=req.group_by)
-    return {
-        "schema_version": "1.0",
-        "status": "ok" if not raw.get("error") else "error",
-        "data": raw,
-    }`,
+    raw = OEEEngine().analyze([Resource(**r.model_dump()) for r in req.resources], group_by=req.group_by)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
   },
   {
     id: 'line_balance',
@@ -482,33 +578,80 @@ def api_oee_analyze(req: OEEAnalyzeRequest):
     pythonTarget: 'analysis.ie.line_balance.LineBalanceEngine.analyze',
     fastApiSnippet: `@router.post("/api/v1/ie/line-balance")
 def api_line_balance(req: LineBalanceRequest):
-    procs = [Process(**p.model_dump()) for p in req.processes]
-    raw = LineBalanceEngine().analyze(procs, takt=req.takt)
-    return {
-        "schema_version": "1.0",
-        "status": "ok" if not raw.get("error") else "error",
-        "data": raw,
-    }`,
+    raw = LineBalanceEngine().analyze([Process(**p.model_dump()) for p in req.processes], takt=req.takt)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
+  },
+  {
+    id: 'time_study',
+    method: 'POST',
+    path: '/api/v1/ie/time-study',
+    labelZh: '工时研究与标准产能',
+    labelEn: 'Time Study & Standard UPPH',
+    pythonTarget: 'analysis.ie.time_study.analyze',
+    fastApiSnippet: `@router.post("/api/v1/ie/time-study")
+def api_time_study(req: TimeStudyRequest):
+    raw = time_study.analyze(req.elements, req.allowance_pct, req.shift_hours, req.target_daily_output)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
+  },
+  {
+    id: 'smed',
+    method: 'POST',
+    path: '/api/v1/ie/smed',
+    labelZh: 'SMED 快速换模仿真',
+    labelEn: 'SMED Changeover Simulation',
+    pythonTarget: 'analysis.ie.smed.analyze',
+    fastApiSnippet: `@router.post("/api/v1/ie/smed")
+def api_smed(req: SMEDRequest):
+    raw = smed.analyze(req.steps, req.changeovers_per_month)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
+  },
+  {
+    id: 'vsm',
+    method: 'POST',
+    path: '/api/v1/ie/vsm',
+    labelZh: 'VSM 价值流与 PCE 测算',
+    labelEn: 'VSM Lead Time & PCE Analysis',
+    pythonTarget: 'AKIA-web vsmEngine.analyzeVSM',
+    fastApiSnippet: `@router.post("/api/v1/ie/vsm")
+def api_vsm(req: VSMRequest):
+    raw = vsm.analyze(req.model_dump())
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
   },
   {
     id: 'fmea_cp',
     method: 'POST',
-    path: '/api/v1/engineering/fmea/to-cp',
+    path: '/api/v1/fmea/control-plan',
     labelZh: 'FMEA → 控制计划映射',
     labelEn: 'FMEA to Control Plan',
     pythonTarget: 'core.fmea_engine.FMEAEngine.generate_cp_rows',
-    fastApiSnippet: `@router.post("/api/v1/engineering/fmea/to-cp")
+    fastApiSnippet: `@router.post("/api/v1/fmea/control-plan")
 def api_fmea_to_cp(req: FMEAToCPRequest):
     items = [FMEAItem.from_dict(d) for d in req.items]
-    cp_rows = FMEAEngine.generate_cp_rows(items, rpn_threshold=req.rpn_threshold)
-    return {
-        "schema_version": "1.0",
-        "status": "ok",
-        "data": {
-            "stats": FMEAEngine.get_stats(items),
-            "control_plan_rows": cp_rows,
-        },
-    }`,
+    return {"schema_version": "1.0", "status": "ok", "data": {"control_plan_rows": FMEAEngine.generate_cp_rows(items, req.rpn_threshold)}}`,
+  },
+  {
+    id: 'regression',
+    method: 'POST',
+    path: '/api/v1/stats/regression',
+    labelZh: '线性 / 二次回归分析',
+    labelEn: 'Linear / Quadratic Regression',
+    pythonTarget: 'analysis.regression.linear_regression.analyze',
+    fastApiSnippet: `@router.post("/api/v1/stats/regression")
+def api_regression(req: RegressionRequest):
+    raw = linear_regression.analyze(req.xs, req.ys, degree=req.degree)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
+  },
+  {
+    id: 'weibull',
+    method: 'POST',
+    path: '/api/v1/reliability/weibull',
+    labelZh: 'Weibull 可靠性与 MTBF',
+    labelEn: 'Weibull Reliability & MTBF',
+    pythonTarget: 'analysis.reliability.weibull.analyze',
+    fastApiSnippet: `@router.post("/api/v1/reliability/weibull")
+def api_weibull(req: WeibullRequest):
+    raw = weibull.analyze(req.failure_times)
+    return {"schema_version": "1.0", "status": "ok", "data": raw}`,
   },
 ];
 
@@ -524,7 +667,9 @@ export function buildDefaultPayload(
   live: WorkspaceLiveData,
 ): Record<string, unknown> {
   const firstCol = live.table.numericColumns[0] ?? live.table.columns[0] ?? '直径_mm';
+  const secondCol = live.table.numericColumns[1] ?? firstCol;
   const series = extractNumericSeries(live.table, firstCol).slice(0, 30);
+  const series2 = extractNumericSeries(live.table, secondCol).slice(0, 30);
 
   switch (endpointId) {
     case 'spc':
@@ -544,6 +689,17 @@ export function buildDefaultPayload(
         target: 10.0,
         subgroup_size: 5,
         values: series,
+      };
+    case 'aql':
+      return {
+        lot_size: 1200,
+        inspection_level: 'II',
+        aql: 1.0,
+        severity: 'normal',
+      };
+    case 'pareto':
+      return {
+        items: createSampleParetoItems(),
       };
     case 'oee':
       return {
@@ -569,6 +725,20 @@ export function buildDefaultPayload(
           predecessors: p.predecessors,
         })),
       };
+    case 'time_study':
+      return {
+        allowance_pct: 15,
+        shift_hours: 8,
+        target_daily_output: 500,
+        elements: createSampleTimeStudyElements(),
+      };
+    case 'smed':
+      return {
+        changeovers_per_month: 24,
+        steps: createSampleSMEDSteps(),
+      };
+    case 'vsm':
+      return createMachiningVSMTemplate('zh') as unknown as Record<string, unknown>;
     case 'fmea_cp':
       return {
         rpn_threshold: 100,
@@ -585,6 +755,21 @@ export function buildDefaultPayload(
           responsible: it.responsible,
           action_status: it.actionStatus,
         })),
+      };
+    case 'regression':
+      return {
+        degree: 1,
+        x_label: firstCol,
+        y_label: secondCol,
+        xs: series.slice(0, 15),
+        ys:
+          secondCol !== firstCol && series2.length >= 15
+            ? series2.slice(0, 15)
+            : series.slice(0, 15).map((v, idx) => Number((v * 1.8 + 0.05 * idx).toFixed(4))),
+      };
+    case 'weibull':
+      return {
+        failure_times: [420, 610, 740, 880, 990, 1120, 1340, 1520, 1790, 2100],
       };
   }
 }
@@ -633,24 +818,13 @@ export function executeSandboxContract(
         chart_type: res.chartType,
         num_points: res.numPoints,
         subgroup_size: res.subgroupSize,
-        summary: {
-          center_line: res.summary.centerLine,
-          spread_mean: res.summary.spreadMean,
-          sigma_hat: res.summary.sigmaHat,
-          total_violations: res.summary.totalViolations,
-          in_control: res.summary.inControl,
-        },
+        summary: res.summary,
         primary_limits: {
           ucl: res.primaryChart.ucl,
           cl: res.primaryChart.cl,
           lcl: res.primaryChart.lcl,
         },
-        violations: res.primaryChart.violations.slice(0, 12).map((v) => ({
-          point: v.point,
-          rule: v.rule,
-          value: v.value,
-          desc: v.descZh,
-        })),
+        violations: res.primaryChart.violations.slice(0, 12),
       };
     } else if (endpointId === 'capability') {
       const vals = Array.isArray(parsed.values) ? parsed.values.map(Number) : [];
@@ -671,12 +845,30 @@ export function executeSandboxContract(
           ppk: res.ppk,
           cpm: res.cpm,
           ppm_total: res.ppmTotal,
-          expected_yield_overall: res.expectedYieldOverall,
           sigma_level: res.sigmaLevel,
           grade: res.grade,
         },
         normality: res.normality,
       };
+    } else if (endpointId === 'aql') {
+      const res = analyzeAQLPlan(
+        Number(parsed.lot_size ?? 1200),
+        (parsed.inspection_level ?? 'II') as AQLInspectionLevel,
+        Number(parsed.aql ?? 1.0) as AQLValue,
+        (parsed.severity ?? 'normal') as AQLSeverity,
+      );
+      data = {
+        code_letter: res.initialCodeLetter,
+        effective_code_letter: res.effectiveCodeLetter,
+        sample_size: res.sampleSize,
+        ac: res.ac,
+        re: res.re,
+        ltpd_pct: res.ltpdPct,
+        aoql_pct: res.aoqlPct,
+        pa_at_aql_pct: res.paAtAqlPct,
+      };
+    } else if (endpointId === 'pareto') {
+      data = analyzePareto(Array.isArray(parsed.items) ? parsed.items : []);
     } else if (endpointId === 'oee') {
       const rawRows = Array.isArray(parsed.resources) ? parsed.resources : [];
       const rows: ResourceRow[] = rawRows.map((r: any, idx: number) => ({
@@ -694,10 +886,7 @@ export function executeSandboxContract(
       const res = analyzeOEE(rows, groupBy);
       if (res.error) throw new Error(res.error);
       warnings.push(...res.warnings);
-      data = {
-        overall: res.overall,
-        buckets: res.buckets,
-      };
+      data = { overall: res.overall, buckets: res.buckets };
     } else if (endpointId === 'line_balance') {
       const rawProcs = Array.isArray(parsed.processes) ? parsed.processes : [];
       const procs: ProcessStep[] = rawProcs.map((p: any, idx: number) => ({
@@ -710,11 +899,46 @@ export function executeSandboxContract(
       const res = analyzeLineBalance(procs, takt);
       if (res.error) throw new Error(res.error);
       warnings.push(...res.warnings);
+      data = { takt: res.takt, current: res.current, balanced: res.balanced, stations: res.stations };
+    } else if (endpointId === 'time_study') {
+      data = analyzeTimeStudy(
+        Array.isArray(parsed.elements) ? parsed.elements : [],
+        Number(parsed.allowance_pct ?? 15),
+        Number(parsed.shift_hours ?? 8),
+        Number(parsed.target_daily_output ?? 500),
+      );
+    } else if (endpointId === 'smed') {
+      data = analyzeSMED(
+        Array.isArray(parsed.steps) ? parsed.steps : [],
+        Number(parsed.changeovers_per_month ?? 24),
+      );
+    } else if (endpointId === 'vsm') {
+      data = analyzeVSM(parsed as VSMConfig);
+    } else if (endpointId === 'regression') {
+      const xs = Array.isArray(parsed.xs) ? parsed.xs.map(Number) : [];
+      const ys = Array.isArray(parsed.ys) ? parsed.ys.map(Number) : [];
+      const degree = (parsed.degree === 2 ? 2 : 1) as RegressionDegree;
+      const res = analyzeRegression(xs, ys, degree, String(parsed.x_label ?? 'X'), String(parsed.y_label ?? 'Y'));
       data = {
-        takt: res.takt,
-        current: res.current,
-        balanced: res.balanced,
-        stations: res.stations,
+        equation: res.equation,
+        r_squared: res.rSquared,
+        adj_r_squared: res.adjRSquared,
+        rmse: res.rmse,
+        f_stat: res.fStat,
+        f_p_value: res.fPValue,
+      };
+    } else if (endpointId === 'weibull') {
+      const times = Array.isArray(parsed.failure_times) ? parsed.failure_times.map(Number) : [];
+      const res = analyzeWeibull(times);
+      data = {
+        beta: res.beta,
+        eta: res.eta,
+        mtbf: res.mtbf,
+        b10: res.b10,
+        b50: res.b50,
+        b90: res.b90,
+        r_squared: res.rSquared,
+        failure_mode: res.failureModeEn,
       };
     } else {
       const rawItems = Array.isArray(parsed.items) ? parsed.items : [];
@@ -785,15 +1009,14 @@ export function generateMarkdownPlan(
   const desktopOnly = modules.filter((m) => !m.migratable);
 
   const lines: string[] = [
-    '# AKIA-web 本地软件孪生与拓展工程计划（对应 AKIA v4.8 桥接层）',
+    '# AKIA-web 本地软件孪生与拓展工程计划（Phase 1–5 同步版）',
     '',
     `- **项目定位**: AKIA 本地桌面端软件的独立 Web 孪生与拓展伴侣（非桌面仓库分支）`,
     `- **开源协议**: Apache License 2.0`,
-    `- **技术路线**: FastAPI 桥接层复用 Python \`analysis/\` & \`core/\` 引擎 + \`AKIA-web\` React/Vite 前端`,
-    `- **部署形态**: 单机 / 车间局域网自托管（延续无账号、本地优先）`,
+    `- **技术路线**: 纯浏览器离线计算 + 可选 FastAPI 桥接契约（schema_version 1.0）+ PWA 静态分发`,
     `- **人力配置**: ${opts.engineers} 名全栈工程师 · 每周 ${opts.daysPerWeek} 有效工作日`,
     `- **总预估工作量**: **${estimate.totalDays} 人日**（约 **${estimate.calendarWeeks} 周**）`,
-    `- **纳入 v4.8 模块数**: ${included.length} 项`,
+    `- **已交付/纳入模块数**: ${included.length} 项`,
     '',
     '## 一、四阶段工程量拆解',
     '',
@@ -801,16 +1024,16 @@ export function generateMarkdownPlan(
     '| :--- | :--- | :--- | ---: |',
     ...estimate.phases.map((p) => `| ${p.phase} | ${p.titleZh} | ${p.difficulty} | ${p.days} |`),
     '',
-    '## 二、v4.8 首批桥接模块范围',
+    '## 二、已交付 Web 孪生与原生拓展模块',
     '',
-    '| 模块 | 分类 | Python 复用源 | 后端(d) | 前端(d) | 测试(d) |',
+    '| 模块 | 分类 | 复用源/实现 | 后端(d) | 前端(d) | 测试(d) |',
     '| :--- | :--- | :--- | ---: | ---: | ---: |',
     ...included.map(
       (m) =>
         `| ${m.nameZh} | ${m.categoryZh} | \`${m.pythonSource}\` | ${m.backendDays} | ${m.frontendDays} | ${m.qaDays} |`,
     ),
     '',
-    '## 三、v4.9+ 后续渐进迁移模块',
+    '## 三、后续可选渐进拓展模块',
     '',
     ...deferred.map((m) => `- ${m.nameZh}（${m.backendDays + m.frontendDays + m.qaDays} 人日）— ${m.notesZh}`),
     '',
@@ -828,7 +1051,7 @@ export function generateOpenApiDraft(): Record<string, unknown> {
     paths[ep.path] = {
       post: {
         summary: ep.labelEn,
-        description: `Bridges directly to Python module: ${ep.pythonTarget}`,
+        description: `Bridges directly to engine: ${ep.pythonTarget}`,
         requestBody: {
           required: true,
           content: {
@@ -862,13 +1085,13 @@ export function generateOpenApiDraft(): Record<string, unknown> {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'AKIA-web Companion Bridge API (v4.8)',
+      title: 'AKIA-web Companion Bridge API (Phase 1–5)',
       version: '4.8.0-draft',
       license: {
         name: 'Apache-2.0',
         url: 'https://www.apache.org/licenses/LICENSE-2.0',
       },
-      description: 'Local-first FastAPI bridge connecting AKIA-web (companion Web Twin & Extension) to AKIA Qt-free Python analysis and core engines.',
+      description: 'Local-first REST contract connecting AKIA-web to AKIA Qt-free analysis engines.',
     },
     paths,
   };

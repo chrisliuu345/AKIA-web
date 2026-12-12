@@ -14,13 +14,21 @@ import { runParetoContract, type BridgeConfig } from '../api/akiaClient';
 import { NumberInput } from './NumberInput';
 import { FishboneDiagramCanvas, ParetoChartCanvas } from './QualityIECharts';
 
+import type { AnomalyHandoffPayload } from '../lib/anomalyHandoff';
+
 interface QualityLoopTabProps {
   bridgeConfig: BridgeConfig;
   lang: 'zh' | 'en';
+  fishbone?: FishboneData;
+  onChangeFishbone?: React.Dispatch<React.SetStateAction<FishboneData>>;
+  eightD?: EightDStep[];
+  onChangeEightD?: React.Dispatch<React.SetStateAction<EightDStep[]>>;
+  preferredSubMode?: LoopMode;
+  lastHandoff?: AnomalyHandoffPayload | null;
   onHistoryRecord?: (label: string, summary: string) => void;
 }
 
-type LoopMode = 'pareto' | 'fishbone' | 'eight_d';
+export type LoopMode = 'pareto' | 'fishbone' | 'eight_d';
 
 const FISHBONE_KEYS: { key: FishboneBranchKey; zh: string; en: string }[] = [
   { key: 'man', zh: '人 (Man)', en: 'Man' },
@@ -34,15 +42,32 @@ const FISHBONE_KEYS: { key: FishboneBranchKey; zh: string; en: string }[] = [
 export const QualityLoopTab: React.FC<QualityLoopTabProps> = ({
   bridgeConfig,
   lang,
+  fishbone: controlledFishbone,
+  onChangeFishbone,
+  eightD: controlledEightD,
+  onChangeEightD,
+  preferredSubMode,
+  lastHandoff,
   onHistoryRecord,
 }) => {
-  const [subMode, setSubMode] = useState<LoopMode>('pareto');
+  const [subMode, setSubMode] = useState<LoopMode>(preferredSubMode ?? 'pareto');
   const [paretoItems, setParetoItems] = useState<ParetoItemInput[]>(() => createSampleParetoItems());
   const [paretoResult, setParetoResult] = useState<ParetoResult | null>(null);
   const [paretoError, setParetoError] = useState<string | null>(null);
 
-  const [fishbone, setFishbone] = useState<FishboneData>(() => createSampleFishbone());
-  const [eightD, setEightD] = useState<EightDStep[]>(() => createSampleEightD());
+  const [localFishbone, setLocalFishbone] = useState<FishboneData>(() => createSampleFishbone());
+  const [localEightD, setLocalEightD] = useState<EightDStep[]>(() => createSampleEightD());
+
+  const fishbone = controlledFishbone ?? localFishbone;
+  const setFishbone = onChangeFishbone ?? setLocalFishbone;
+  const eightD = controlledEightD ?? localEightD;
+  const setEightD = onChangeEightD ?? setLocalEightD;
+
+  useEffect(() => {
+    if (preferredSubMode) {
+      setSubMode(preferredSubMode);
+    }
+  }, [preferredSubMode, lastHandoff]);
 
   useEffect(() => {
     let active = true;
@@ -139,6 +164,21 @@ export const QualityLoopTab: React.FC<QualityLoopTabProps> = ({
 
       {/* Body */}
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        {lastHandoff && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#4F73DC]/45 bg-[#4F73DC]/10 px-3.5 py-2.5 text-xs">
+            <div className="min-w-0">
+              <span className="mr-2 font-mono text-[10px] font-semibold uppercase text-[#8EABEA]">
+                {lastHandoff.source} → 8D · {lastHandoff.timestamp}
+              </span>
+              <span className="font-medium text-[#EDEDED]">
+                {lang === 'zh' ? lastHandoff.titleZh : lastHandoff.titleEn}
+              </span>
+            </div>
+            <span className="shrink-0 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh' ? '已自动同步至鱼骨图问题头与 D2 / D3 / D4' : 'Synced to Fishbone head & D2 / D3 / D4'}
+            </span>
+          </div>
+        )}
         {subMode === 'pareto' && (
           <div className="space-y-4">
             {paretoError && (

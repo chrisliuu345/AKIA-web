@@ -55,8 +55,8 @@ function difficultyText(level: DifficultyLevel, lang: 'zh' | 'en') {
 }
 
 function stageLabel(stage: MigrationStage, lang: 'zh' | 'en') {
-  if (stage === 'v4.8_core') return lang === 'zh' ? 'v4.8 首批桥接' : 'v4.8 Core Bridge';
-  if (stage === 'v4.9_next') return lang === 'zh' ? 'v4.9+ 渐进迁移' : 'v4.9+ Incremental';
+  if (stage === 'v4.8_core') return lang === 'zh' ? 'Web 已交付' : 'Delivered in Web';
+  if (stage === 'v4.9_next') return lang === 'zh' ? '后续可选拓展' : 'Future Extension';
   return lang === 'zh' ? '保留桌面/宿主侧' : 'Host / Desktop Only';
 }
 
@@ -563,9 +563,11 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
         {subView === 'sandbox' && (
           <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Endpoint Selector List */}
-            <div className="space-y-2 lg:col-span-3">
+            <div className="max-h-[560px] space-y-2 overflow-y-auto pr-1 lg:col-span-3">
               <div className="mb-2 text-xs font-medium text-[#A3A3A3]">
-                {lang === 'zh' ? 'v4.8 核心契约端点 (5)' : 'v4.8 Core Endpoints (5)'}
+                {lang === 'zh'
+                  ? `契约联调端点 (${SANDBOX_ENDPOINTS.length})`
+                  : `Contract Endpoints (${SANDBOX_ENDPOINTS.length})`}
               </div>
               {SANDBOX_ENDPOINTS.map((ep) => {
                 const active = ep.id === selectedEndpoint;
@@ -729,8 +731,8 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                 {(
                   [
                     ['all', lang === 'zh' ? '全部模块' : 'All'],
-                    ['v4.8_core', lang === 'zh' ? 'v4.8 首批桥接' : 'v4.8 Core'],
-                    ['v4.9_next', lang === 'zh' ? 'v4.9+ 渐进迁移' : 'v4.9+ Next'],
+                    ['v4.8_core', lang === 'zh' ? 'Web 已交付' : 'Delivered in Web'],
+                    ['v4.9_next', lang === 'zh' ? '后续可选拓展' : 'Future Extension'],
                     ['desktop_only', lang === 'zh' ? '保留桌面专属' : 'Desktop Only'],
                   ] as const
                 ).map(([val, label]) => (

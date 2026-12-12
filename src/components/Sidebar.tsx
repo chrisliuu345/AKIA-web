@@ -18,9 +18,11 @@ import {
   Ruler,
   Scale,
   Search,
+  Share2,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Table2,
   Timer,
   Trash2,
   TrendingUp,
@@ -30,12 +32,14 @@ import { APP_NAME, APP_VERSION } from '../analysis/constants';
 
 export type TabKey =
   | 'home'
+  | 'data_explorer'
   | 'spc'
   | 'capability'
   | 'aql'
   | 'oee'
   | 'line_balance'
   | 'ie_extended'
+  | 'vsm'
   | 'fmea'
   | 'control_plan'
   | 'quality_loop'
@@ -81,6 +85,14 @@ interface NavCategory {
 
 const CATEGORIES: NavCategory[] = [
   {
+    id: 'data',
+    labelZh: '数据清洗与探索',
+    labelEn: 'Data & EDA',
+    items: [
+      { key: 'data_explorer', labelZh: 'Data Explorer', labelEn: 'Data Explorer', icon: <Table2 className="h-3.5 w-3.5" /> },
+    ],
+  },
+  {
     id: 'quality',
     labelZh: '质量分析工具',
     labelEn: 'Quality Tools',
@@ -98,6 +110,7 @@ const CATEGORIES: NavCategory[] = [
       { key: 'oee', labelZh: 'OEE 分析', labelEn: 'OEE Analysis', icon: <Gauge className="h-3.5 w-3.5" /> },
       { key: 'line_balance', labelZh: '线平衡', labelEn: 'Line Balance', icon: <SlidersHorizontal className="h-3.5 w-3.5" /> },
       { key: 'ie_extended', labelZh: '工时 / SMED', labelEn: 'Time Study / SMED', icon: <Timer className="h-3.5 w-3.5" /> },
+      { key: 'vsm', labelZh: 'VSM 价值流图', labelEn: 'VSM Value Stream', icon: <Share2 className="h-3.5 w-3.5" /> },
     ],
   },
   {
@@ -165,6 +178,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    data: true,
     quality: true,
     ie: true,
     engineering: true,

@@ -27,3 +27,12 @@
 - **Quality Improvement Loop (Pareto · 6M Fishbone · 8D)**: Delivered 80/20 Pareto ranking with cost impact, live-rendered 6M Ishikawa Fishbone canvas diagram, and D1–D8 closed-loop tracking with JSON export.
 - **IE Deep Toolkit & Global Command Palette**: Added stopwatch Time Study (Normal/Standard Time, UPPH, operator headcount) and SMED changeover optimizer (Internal-to-External conversion & annual recovered hours), unified with a global `Ctrl+K` / `⌘K` Command Palette and built-in User Guide (`guide.html`).
 - **Phase 4 Known-Value Tests**: Added `src/analysis/__tests__/phase4.test.ts` verifying ISO 2859-1 reference tables and arrow redirection, exact Binomial CDF, Pareto 80/20, Time Study, SMED savings, and `/api/v1/*` contract envelopes.
+
+## Phase 5 — Web-Native Workbench, VSM Canvas & Offline Portability (Completed)
+
+- **Data Explorer Interactive Workbench**: Added high-density sortable/filterable grid with inline double-click editing, column-level mean/median imputation, 1.5×IQR and `|Z|>3` outlier removal, multi-column boxplots, and symmetric Pearson correlation heatmap—cleaning changes propagate live across all downstream modules with an immutable snapshot for **one-click Restore Original Data**.
+- **Cross-Module Anomaly-to-8D Handoff**: Added one-click escalation triggers in SPC (Nelson rule violations), Capability (Cpk/Ppk failure), and Data Explorer (IQR outliers) that non-destructively pre-populate the 6M Fishbone head and 8D steps D2/D3/D4.
+- **Interactive VSM Value Stream Canvas**: Delivered a clickable high-DPI Canvas VSM editor with process cards (C/T, C/O, Uptime, FPY, operators), WIP inventory triangles, push/pull & info arrows, automatic sawtooth Lead Time vs. VA Time ladder, PCE %, bottleneck highlighting, and PNG/JSON export.
+- **Dark/Light/System Theme Hot-Switch & Offline PWA**: Added 3-mode panel theme switching (Dark / Light / Follow System), `vite-plugin-pwa` Service Worker caching with compliant PNG icons, in-app install prompt & iOS guide, offline status banner, and Rollup dependency chunk splitting for leaner static release bundles.
+- **Parity Matrix, Sandbox & Bilingual Docs Sync**: Updated the Web Twin parity matrix and expanded the live API Contract Sandbox to 12 Phase 1–5 endpoints, synchronized `README.md`/`README.en.md` and `ROADMAP.md`/`ROADMAP.en.md`, and added `src/analysis/__tests__/phase5.test.ts`.
+

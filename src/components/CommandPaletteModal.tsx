@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Command, Search } from 'lucide-react';
+import type { ThemePreference } from '../hooks/useTheme';
 import type { TabKey } from './Sidebar';
 
 export interface CommandItem {
@@ -20,6 +21,7 @@ interface CommandPaletteModalProps {
   onOpenDiagnosis: () => void;
   onLoadSample: () => void;
   onToggleLang: () => void;
+  onChangeTheme: (next: ThemePreference) => void;
   onOpenBridgeSettings: () => void;
   onExportSnapshot: () => void;
   onOpenGuide: () => void;
@@ -34,6 +36,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenDiagnosis,
   onLoadSample,
   onToggleLang,
+  onChangeTheme,
   onOpenBridgeSettings,
   onExportSnapshot,
   onOpenGuide,
@@ -66,12 +69,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
     return [
       nav('home', '首页 / 欢迎工作区', 'Home / Welcome', '导航', 'Navigation', 'home welcome start'),
+      nav('data_explorer', 'Data Explorer 数据清洗与探索台', 'Data Explorer & EDA', '数据与探索', 'Data & EDA', 'data explorer clean outlier iqr boxplot correlation heatmap csv'),
       nav('spc', 'SPC 控制图 (I-MR / XBar-R / XBar-S)', 'SPC Control Charts', '质量分析', 'Quality', 'spc nelson imr xbar'),
       nav('capability', '过程能力分析 (Cp / Cpk / Pp / Ppk)', 'Process Capability', '质量分析', 'Quality', 'cp cpk ppk capability ppm'),
       nav('aql', 'AQL 计数抽样检验 (ISO 2859-1)', 'AQL Sampling (ISO 2859-1)', '质量分析', 'Quality', 'aql iso 2859 gb2828 oc curve sampling'),
       nav('oee', 'OEE 设备综合效率分析', 'OEE Analysis', 'IE 工具', 'IE Toolkit', 'oee availability performance quality'),
       nav('line_balance', '产线平衡 (LPT 山积图)', 'Line Balancing', 'IE 工具', 'IE Toolkit', 'line balance takt yamazumi lpt'),
       nav('ie_extended', '工时研究 & SMED 快速换模', 'Time Study & SMED', 'IE 工具', 'IE Toolkit', 'time study standard time upph smed changeover'),
+      nav('vsm', 'VSM 价值流图画布与精益测算', 'VSM Value Stream Canvas', 'IE 工具', 'IE Toolkit', 'vsm value stream lean lead time pce wip takt'),
       nav('fmea', 'PFMEA / DFMEA 失效模式分析', 'FMEA Risk Analysis', '工程工具', 'Engineering', 'fmea pfmea dfmea rpn'),
       nav('control_plan', '控制计划 (Control Plan)', 'Control Plan', '工程工具', 'Engineering', 'control plan cp'),
       nav('quality_loop', '帕累托 · 6M 鱼骨图 · 8D 闭环', 'Pareto · 6M Fishbone · 8D', '工程工具', 'Engineering', 'pareto 80/20 fishbone ishikawa 8d rca'),
@@ -167,6 +172,42 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           onClose();
         },
       },
+      {
+        id: 'act-theme-dark',
+        labelZh: '面板主题：切换为深色风格 (Dark)',
+        labelEn: 'Theme: Switch to Dark Mode',
+        groupZh: '界面外观',
+        groupEn: 'Appearance',
+        keywords: 'theme dark night mode',
+        action: () => {
+          onChangeTheme('dark');
+          onClose();
+        },
+      },
+      {
+        id: 'act-theme-light',
+        labelZh: '面板主题：切换为浅色风格 (Light)',
+        labelEn: 'Theme: Switch to Light Mode',
+        groupZh: '界面外观',
+        groupEn: 'Appearance',
+        keywords: 'theme light day mode',
+        action: () => {
+          onChangeTheme('light');
+          onClose();
+        },
+      },
+      {
+        id: 'act-theme-system',
+        labelZh: '面板主题：跟随系统自动切换 (System)',
+        labelEn: 'Theme: Follow System Preference',
+        groupZh: '界面外观',
+        groupEn: 'Appearance',
+        keywords: 'theme system auto os preference',
+        action: () => {
+          onChangeTheme('system');
+          onClose();
+        },
+      },
     ];
   }, [
     onNavigate,
@@ -178,6 +219,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenTvKiosk,
     onOpenGuide,
     onToggleLang,
+    onChangeTheme,
   ]);
 
   const filtered = useMemo(() => {

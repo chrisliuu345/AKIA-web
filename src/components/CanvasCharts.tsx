@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ControlSeriesResult } from '../analysis/spc';
 import { normalPdf, type CapabilityResult } from '../analysis/capability';
 import type { BalancedStation, ProcessStep } from '../analysis/ie';
+import { getChartPalette, useResolvedTheme } from '../hooks/useTheme';
 
 /* ==================== 1. SPC Control Chart Canvas ==================== */
 
@@ -21,6 +22,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
   lang = 'zh',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [tooltipPos, setTooltipPos] = useState<{ x: number; y: number } | null>(null);
 
@@ -56,12 +58,14 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
     const w = x1 - x0;
     const h = y1 - y0;
 
-    ctx.fillStyle = '#141414';
+    const pal = getChartPalette(theme);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const numericVals = series.data.filter((v): v is number => v !== null && Number.isFinite(v));
     if (numericVals.length === 0) {
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.font = '13px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(lang === 'zh' ? '暂无数据' : 'No data', cssW / 2, cssH / 2);
@@ -89,7 +93,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
     ctx.font = '11px "Inter", "Microsoft YaHei", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'right';
-    ctx.strokeStyle = '#242424';
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     for (let t = 0; t <= 4; t++) {
       const val = lo + ((hi - lo) * t) / 4;
@@ -98,7 +102,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(val.toFixed(Math.abs(hi - lo) < 5 ? 3 : 2), x0 - 8, py);
     }
 
@@ -128,14 +132,14 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
       ctx.restore();
     };
 
-    drawLimitLine(usl, 'USL', '#9A3A62', [3, 3]);
-    drawLimitLine(lsl, 'LSL', '#9A3A62', [3, 3]);
-    drawLimitLine(series.ucl, 'UCL', '#E00000', [6, 4]);
-    drawLimitLine(series.cl, 'CL', '#3E9B68', []);
-    drawLimitLine(series.lcl, 'LCL', '#E00000', [6, 4]);
+    drawLimitLine(usl, 'USL', pal.spec, [3, 3]);
+    drawLimitLine(lsl, 'LSL', pal.spec, [3, 3]);
+    drawLimitLine(series.ucl, 'UCL', pal.bad, [6, 4]);
+    drawLimitLine(series.cl, 'CL', pal.ok, []);
+    drawLimitLine(series.lcl, 'LCL', pal.bad, [6, 4]);
 
     // Data polyline
-    ctx.strokeStyle = '#4F73DC';
+    ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 1.8;
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -163,11 +167,11 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
       const py = Y(v);
       const isViol = violationMap.has(i);
       ctx.beginPath();
-      ctx.fillStyle = isViol ? '#E00000' : '#4F73DC';
+      ctx.fillStyle = isViol ? pal.bad : pal.accent;
       ctx.arc(px, py, isViol ? 4.4 : 2.8, 0, Math.PI * 2);
       ctx.fill();
       if (isViol) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.strokeStyle = pal.dotOutline;
         ctx.lineWidth = 1.2;
         ctx.stroke();
       }
@@ -177,7 +181,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
     if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n && series.data[hoverIdx] !== null) {
       const hx = X(hoverIdx);
       const hy = Y(series.data[hoverIdx]!);
-      ctx.strokeStyle = 'rgba(237,237,237,0.35)';
+      ctx.strokeStyle = pal.crosshair;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(hx, y0);
@@ -186,20 +190,20 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
 
       ctx.beginPath();
       ctx.arc(hx, hy, 6, 0, Math.PI * 2);
-      ctx.strokeStyle = '#8EABEA';
+      ctx.strokeStyle = pal.accentSoft;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
 
     // X axis baseline & ticks
-    ctx.strokeStyle = '#333333';
+    ctx.strokeStyle = pal.axis;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x0, y1 + 0.5);
     ctx.lineTo(x1, y1 + 0.5);
     ctx.stroke();
 
-    ctx.fillStyle = '#737373';
+    ctx.fillStyle = pal.textMuted;
     ctx.textAlign = 'center';
     const step = Math.max(1, Math.ceil(n / 10));
     for (let i = 0; i < n; i += step) {
@@ -208,7 +212,7 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
     if ((n - 1) % step !== 0) {
       ctx.fillText(String(n), X(n - 1), y1 + 15);
     }
-  }, [series, usl, lsl, height, hoverIdx]);
+  }, [series, usl, lsl, height, hoverIdx, theme]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -239,7 +243,11 @@ export const ControlChartCanvas: React.FC<ControlChartCanvasProps> = ({
       />
       {hoverIdx !== null && hoveredVal !== null && tooltipPos && (
         <div
-          className="pointer-events-none absolute z-20 rounded-lg border border-[#333333] bg-[#181818]/95 px-2.5 py-1.5 text-xs text-[#EDEDED] shadow-lg"
+          className={`pointer-events-none absolute z-20 rounded-lg border px-2.5 py-1.5 text-xs shadow-lg ${
+            theme === 'light'
+              ? 'border-[#D5DBE5] bg-white/95 text-[#171A21]'
+              : 'border-[#333333] bg-[#181818]/95 text-[#EDEDED]'
+          }`}
           style={{
             left: Math.min(tooltipPos.x + 12, 420),
             top: Math.max(8, tooltipPos.y - 54),
@@ -271,6 +279,7 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
   height = 310,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const [containerWidth, setContainerWidth] = useState(0);
 
   useEffect(() => {
@@ -297,7 +306,9 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     canvas.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = '#141414';
+    const pal = getChartPalette(theme);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const bins = result.histogram;
@@ -337,10 +348,10 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     }
 
     const rawMarkers: Array<{ val: number | null; label: string; color: string; dash: number[] }> = [
-      { val: result.lsl, label: 'LSL', color: '#E00000', dash: [5, 4] },
-      { val: result.usl, label: 'USL', color: '#E00000', dash: [5, 4] },
-      { val: result.target, label: 'T', color: '#C4922A', dash: [3, 3] },
-      { val: result.mean, label: 'μ', color: '#3E9B68', dash: [2, 2] },
+      { val: result.lsl, label: 'LSL', color: pal.bad, dash: [5, 4] },
+      { val: result.usl, label: 'USL', color: pal.bad, dash: [5, 4] },
+      { val: result.target, label: 'T', color: pal.warn, dash: [3, 3] },
+      { val: result.mean, label: 'μ', color: pal.ok, dash: [2, 2] },
     ];
 
     ctx.font = '10.5px "Inter", monospace';
@@ -401,7 +412,7 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     const Y = (d: number) => y1 - (d / maxDensity) * h;
 
     // Grid
-    ctx.strokeStyle = '#242424';
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textBaseline = 'middle';
@@ -413,19 +424,19 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(d.toFixed(2), x0 - 8, py);
     }
 
     // Out-of-spec shading
     if (result.lsl !== null) {
       const lx = X(result.lsl);
-      ctx.fillStyle = 'rgba(224,0,0,0.06)';
+      ctx.fillStyle = pal.oosShade;
       ctx.fillRect(x0, y0, Math.max(0, lx - x0), h);
     }
     if (result.usl !== null) {
       const ux = X(result.usl);
-      ctx.fillStyle = 'rgba(224,0,0,0.06)';
+      ctx.fillStyle = pal.oosShade;
       ctx.fillRect(ux, y0, Math.max(0, x1 - ux), h);
     }
 
@@ -434,8 +445,8 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
       const bx0 = X(b.x0);
       const bx1 = X(b.x1);
       const by = Y(b.density);
-      ctx.fillStyle = 'rgba(79, 115, 220, 0.32)';
-      ctx.strokeStyle = '#4F73DC';
+      ctx.fillStyle = pal.isLight ? 'rgba(59, 96, 204, 0.20)' : 'rgba(79, 115, 220, 0.32)';
+      ctx.strokeStyle = pal.accent;
       ctx.lineWidth = 1;
       ctx.fillRect(bx0 + 1, by, Math.max(1, bx1 - bx0 - 2), y1 - by);
       ctx.strokeRect(bx0 + 1, by, Math.max(1, bx1 - bx0 - 2), y1 - by);
@@ -462,8 +473,8 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
       ctx.restore();
     };
 
-    drawCurve(result.stdOverall, '#8EABEA', []);
-    drawCurve(result.stdWithin, '#3E9B68', [5, 4]);
+    drawCurve(result.stdOverall, pal.accentSoft, []);
+    drawCurve(result.stdWithin, pal.ok, [5, 4]);
 
     // 1. Draw vertical reference dashed lines across plot area
     for (const marker of markers) {
@@ -522,7 +533,7 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
 
       ctx.save();
       drawRoundedRect(badgeLeft, badgeTop + 0.5, marker.pillW, badgeH, 4);
-      ctx.fillStyle = '#181818';
+      ctx.fillStyle = pal.surface;
       ctx.fill();
       ctx.strokeStyle = `${marker.color}66`;
       ctx.lineWidth = 1;
@@ -534,14 +545,14 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
     }
 
     // X axis with width-aware tick spacing to prevent bottom label overlap
-    ctx.strokeStyle = '#333333';
+    ctx.strokeStyle = pal.axis;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x0, y1 + 0.5);
     ctx.lineTo(x1, y1 + 0.5);
     ctx.stroke();
 
-    ctx.fillStyle = '#737373';
+    ctx.fillStyle = pal.textMuted;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textBaseline = 'middle';
     const xTickCount = Math.max(3, Math.min(5, Math.floor(w / 82)));
@@ -551,7 +562,7 @@ export const CapabilityHistogramCanvas: React.FC<CapabilityHistogramCanvasProps>
       ctx.textAlign = t === 0 ? 'left' : t === xTickCount ? 'right' : 'center';
       ctx.fillText(xv.toFixed(3), tx, y1 + 16);
     }
-  }, [result, height, containerWidth]);
+  }, [result, height, containerWidth, theme]);
 
   return (
     <canvas
@@ -580,6 +591,7 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
   height = 240,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -594,6 +606,8 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
     canvas.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    const pal = getChartPalette(theme);
+
     const pad = { left: 46, right: 20, top: 22, bottom: 38 };
     const x0 = pad.left;
     const y0 = pad.top;
@@ -602,7 +616,7 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
     const w = x1 - x0;
     const h = y1 - y0;
 
-    ctx.fillStyle = '#141414';
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const items =
@@ -624,7 +638,7 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
     const Y = (v: number) => y1 - (v / maxVal) * h;
 
     // Grid
-    ctx.strokeStyle = '#242424';
+    ctx.strokeStyle = pal.grid;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
@@ -635,7 +649,7 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(`${val.toFixed(0)}s`, x0 - 6, py);
     }
 
@@ -648,15 +662,25 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
       const by = Y(it.value);
       const bh = y1 - by;
 
-      ctx.fillStyle = it.over ? 'rgba(224, 0, 0, 0.72)' : mode === 'after' ? 'rgba(62, 155, 104, 0.78)' : 'rgba(79, 115, 220, 0.78)';
+      ctx.fillStyle = it.over
+        ? pal.isLight
+          ? 'rgba(220, 38, 38, 0.78)'
+          : 'rgba(224, 0, 0, 0.72)'
+        : mode === 'after'
+          ? pal.isLight
+            ? 'rgba(21, 128, 61, 0.78)'
+            : 'rgba(62, 155, 104, 0.78)'
+          : pal.isLight
+            ? 'rgba(59, 96, 204, 0.80)'
+            : 'rgba(79, 115, 220, 0.78)';
       ctx.fillRect(bx, by, barW, bh);
 
-      ctx.fillStyle = '#EDEDED';
+      ctx.fillStyle = pal.textPrimary;
       ctx.textAlign = 'center';
       ctx.font = '11px "Inter", monospace';
       ctx.fillText(`${it.value.toFixed(1)}`, cx, by - 9);
 
-      ctx.fillStyle = '#A3A3A3';
+      ctx.fillStyle = pal.textSecondary;
       ctx.fillText(it.label, cx, y1 + 16);
     });
 
@@ -664,19 +688,19 @@ export const YamazumiChartCanvas: React.FC<YamazumiChartProps> = ({
     const ty = Y(takt);
     ctx.save();
     ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = '#E00000';
+    ctx.strokeStyle = pal.bad;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(x0, ty);
     ctx.lineTo(x1, ty);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#E00000';
+    ctx.fillStyle = pal.bad;
     ctx.textAlign = 'right';
     ctx.font = '11px "Inter", monospace';
     ctx.fillText(`Takt ${takt.toFixed(1)}s`, x1 - 4, ty - 9);
     ctx.restore();
-  }, [mode, processes, stations, takt, height]);
+  }, [mode, processes, stations, takt, height, theme]);
 
   return (
     <canvas

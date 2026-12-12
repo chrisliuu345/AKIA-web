@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cpu, Download, FileSpreadsheet, Lock, Monitor, Server, Upload } from 'lucide-react';
 import type * as XLSX from 'xlsx';
 import { analyzeNormalCapability, type CapabilityResult } from './analysis/capability';
+import { cloneDataTable } from './analysis/dataExplorer';
 import {
   createDefaultFmea,
   generateControlPlanRows,
@@ -16,7 +17,14 @@ import {
   type ProcessStep,
   type ResourceRow,
 } from './analysis/ie';
+import {
+  createSampleEightD,
+  createSampleFishbone,
+  type EightDStep,
+  type FishboneData,
+} from './analysis/qualityEngineering';
 import { analyzeSPC, type SPCResult } from './analysis/spc';
+import { createMachiningVSMTemplate, type VSMConfig } from './analysis/vsmEngine';
 import {
   loadBridgeConfig,
   saveBridgeConfig,
@@ -28,6 +36,7 @@ import { BridgeSettingsModal } from './components/BridgeSettingsModal';
 import { CapabilityTab } from './components/CapabilityTab';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DashboardTab } from './components/DashboardTab';
+import { DataExplorerTab, type CleaningLogEntry } from './components/DataExplorerTab';
 import { DOETab } from './components/DOETab';
 import { FMEATab } from './components/FMEATab';
 import { HypothesisTab } from './components/HypothesisTab';
@@ -36,14 +45,20 @@ import { LineBalanceTab } from './components/LineBalanceTab';
 import { LiveMonitorTab } from './components/LiveMonitorTab';
 import { MSATab } from './components/MSATab';
 import { OEETab } from './components/OEETab';
-import { QualityLoopTab } from './components/QualityLoopTab';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { QualityLoopTab, type LoopMode } from './components/QualityLoopTab';
 import { RegressionTab } from './components/RegressionTab';
 import { ReliabilityTab } from './components/ReliabilityTab';
 import { Sidebar, type HistoryEntry, type TabKey } from './components/Sidebar';
 import { SPCTab } from './components/SPCTab';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { UserGuideModal } from './components/UserGuideModal';
+import { VSMTab } from './components/VSMTab';
 import { WebAdapterTab } from './components/WebAdapterTab';
 import { WelcomePage, type RecentDatasetItem } from './components/WelcomePage';
+import { useTheme } from './hooks/useTheme';
+import type { AnomalyHandoffPayload } from './lib/anomalyHandoff';
 import {
   createSampleLineProcesses,
   createSampleOEEResources,
@@ -69,12 +84,14 @@ const RECENT_STORAGE_KEY = 'akia_recent_datasets_v1';
 const LANG_STORAGE_KEY = 'akia_web_lang_v1';
 const VALID_TABS: TabKey[] = [
   'home',
+  'data_explorer',
   'spc',
   'capability',
   'aql',
   'oee',
   'line_balance',
   'ie_extended',
+  'vsm',
   'fmea',
   'control_plan',
   'quality_loop',
@@ -104,6 +121,8 @@ function parseInitialUrlOptions(): { tab: TabKey; kiosk: boolean; readOnly: bool
 
 export default function App() {
   const initialOpts = parseInitialUrlOptions();
+  const { preference: themePref, resolvedTheme, setPreference: setThemePref } = useTheme();
+
   const [lang, setLang] = useState<'zh' | 'en'>(() => {
     try {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -115,7 +134,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabKey>(initialOpts.tab);
   const [kioskMode, setKioskMode] = useState<boolean>(initialOpts.kiosk);
   const [readOnlyMode, setReadOnlyMode] = useState<boolean>(initialOpts.readOnly);
-  const [table, setTable] = useState<DataTable>(() => createSampleQualityDataset());
+
+  // Dual-snapshot dataset state: immutable originalTable + live active table
+  const [initialDataset] = useState<DataTable>(() => createSampleQualityDataset());
+  const [originalTable, setOriginalTable] = useState<DataTable>(() => cloneDataTable(initialDataset));
+  const [table, setTable] = useState<DataTable>(() => cloneDataTable(initialDataset));
+  const [cleaningLog, setCleaningLog] = useState<CleaningLogEntry[]>([]);
+
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [oeeResources, setOeeResources] = useState<ResourceRow[]>(() => createSampleOEEResources());
   const [lineProcesses, setLineProcesses] = useState<ProcessStep[]>(() => createSampleLineProcesses());
@@ -124,7 +149,16 @@ export default function App() {
     generateControlPlanRows(createDefaultFmea('pfmea')),
   );
 
-  // Persisted session state for v4.8 Web Adapter planner & API sandbox
+  // Lifted Quality Loop (8D + 6M Fishbone) state for cross-module anomaly handoff
+  const [fishbone, setFishbone] = useState<FishboneData>(() => createSampleFishbone());
+  const [eightD, setEightD] = useState<EightDStep[]>(() => createSampleEightD());
+  const [qualityLoopMode, setQualityLoopMode] = useState<LoopMode>('pareto');
+  const [lastAnomalyHandoff, setLastAnomalyHandoff] = useState<AnomalyHandoffPayload | null>(null);
+
+  // Interactive VSM canvas state
+  const [vsmConfig, setVsmConfig] = useState<VSMConfig>(() => createMachiningVSMTemplate('zh'));
+
+  // Persisted session state for Web Adapter planner & API sandbox
   const [adapterModules, setAdapterModules] = useState<ModuleMigrationItem[]>(() => INITIAL_MIGRATION_MODULES);
   const [estimatorOpts, setEstimatorOpts] = useState<EstimatorOptions>(() => DEFAULT_ESTIMATOR_OPTIONS);
   const [sandboxDrafts, setSandboxDrafts] = useState<Partial<Record<SandboxEndpointId, string>>>({});
@@ -164,7 +198,7 @@ export default function App() {
     setToast(msg);
     setTimeout(() => {
       setToast((prev) => (prev === msg ? null : prev));
-    }, 3200);
+    }, 3400);
   }, []);
 
   const pushHistory = useCallback((tab: TabKey, type: string, result: string) => {
@@ -174,6 +208,100 @@ export default function App() {
       ...prev.slice(0, 11),
     ]);
   }, []);
+
+  const replaceActiveDataset = useCallback((next: DataTable) => {
+    setOriginalTable(cloneDataTable(next));
+    setTable(cloneDataTable(next));
+    setCleaningLog([]);
+  }, []);
+
+  const handleApplyCleanedTable = useCallback(
+    (next: DataTable, descZh: string, descEn: string) => {
+      const time = new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 8);
+      setTable(next);
+      setCleaningLog((prev) => [
+        { id: `${Date.now()}-${Math.random()}`, time, descZh, descEn },
+        ...prev.slice(0, 29),
+      ]);
+      pushHistory('data_explorer', lang === 'zh' ? '数据清洗' : 'Clean', `${next.rows.length} rows`);
+      showToast(lang === 'zh' ? `${descZh}（全站已同步）` : `${descEn} (Synced globally)`);
+    },
+    [lang, pushHistory, showToast],
+  );
+
+  const handleRestoreOriginalTable = useCallback(() => {
+    const restored = cloneDataTable(originalTable);
+    setTable(restored);
+    setCleaningLog([]);
+    pushHistory('data_explorer', lang === 'zh' ? '还原原始表' : 'Restore', `${restored.rows.length} rows`);
+    showToast(
+      lang === 'zh'
+        ? `已一键还原原始数据 (${restored.rows.length} 行)`
+        : `Restored original dataset (${restored.rows.length} rows)`,
+    );
+  }, [originalTable, lang, pushHistory, showToast]);
+
+  const handleDispatchAnomalyTo8D = useCallback(
+    (payload: AnomalyHandoffPayload) => {
+      const title = lang === 'zh' ? payload.titleZh : payload.titleEn;
+      const summary = lang === 'zh' ? payload.summaryZh : payload.summaryEn;
+      const containment = lang === 'zh' ? payload.containmentZh : payload.containmentEn;
+      const evidence = lang === 'zh' ? payload.evidenceZh : payload.evidenceEn;
+
+      setFishbone((prev) => {
+        const branch = payload.branchHint ?? 'method';
+        const existingCauses = prev.branches[branch] ?? [];
+        const tagCause = `${payload.source.toUpperCase()}: ${title}`;
+        return {
+          problem: title,
+          branches: {
+            ...prev.branches,
+            [branch]: existingCauses.includes(tagCause)
+              ? existingCauses
+              : [tagCause, ...existingCauses],
+          },
+        };
+      });
+
+      setEightD((prev) =>
+        prev.map((step) => {
+          if (step.code === 'D2') {
+            return {
+              ...step,
+              status: 'in_progress',
+              content: `[${payload.timestamp}] ${summary}\n${step.content}`.trim(),
+            };
+          }
+          if (step.code === 'D3') {
+            return {
+              ...step,
+              status: 'in_progress',
+              content: `[${payload.timestamp}] ${containment}\n${step.content}`.trim(),
+            };
+          }
+          if (step.code === 'D4') {
+            return {
+              ...step,
+              status: 'in_progress',
+              content: `[${payload.timestamp}] ${evidence}\n${step.content}`.trim(),
+            };
+          }
+          return step;
+        }),
+      );
+
+      setLastAnomalyHandoff(payload);
+      setQualityLoopMode('eight_d');
+      setActiveTab('quality_loop');
+      pushHistory('quality_loop', `${payload.source.toUpperCase()} → 8D`, 'D2–D4');
+      showToast(
+        lang === 'zh'
+          ? '已将异常上下文带入 8D (D2/D3/D4) 与 6M 鱼骨图'
+          : 'Escalated anomaly context into 8D (D2–D4) & 6M Fishbone',
+      );
+    },
+    [lang, pushHistory, showToast],
+  );
 
   const recordRecent = useCallback((ds: DataTable) => {
     setRecentItems((prev) => {
@@ -249,7 +377,7 @@ export default function App() {
     });
   }, []);
 
-  // Pre-compute initial SPC & Capability on sample data so Smart Diagnosis works immediately
+  // Pre-compute initial SPC & Capability on sample/cleaned data so Smart Diagnosis stays live
   useEffect(() => {
     const col = table.numericColumns[0];
     if (!col) return;
@@ -268,13 +396,13 @@ export default function App() {
     try {
       const parsed = await parseSpreadsheetFile(file);
       setWorkbook(parsed.workbook);
-      setTable(parsed.table);
+      replaceActiveDataset(parsed.table);
       recordRecent(parsed.table);
-      setActiveTab('spc');
+      setActiveTab('data_explorer');
       showToast(
         lang === 'zh'
-          ? `已导入 ${parsed.table.name} (${parsed.table.rows.length} 行)`
-          : `Imported ${parsed.table.name} (${parsed.table.rows.length} rows)`,
+          ? `已导入 ${parsed.table.name} (${parsed.table.rows.length} 行) · 已打开 Data Explorer`
+          : `Imported ${parsed.table.name} (${parsed.table.rows.length} rows) in Data Explorer`,
       );
     } catch (err: any) {
       showToast(err?.message ?? (lang === 'zh' ? '无法解析表格文件' : 'Failed to parse spreadsheet file'));
@@ -284,16 +412,16 @@ export default function App() {
   const handleSwitchSheet = (sheetName: string) => {
     if (!workbook) return;
     const next = sheetToDataTable(workbook, sheetName, table.name);
-    setTable(next);
+    replaceActiveDataset(next);
     showToast(`${lang === 'zh' ? '切换工作表' : 'Switched sheet'}: ${sheetName}`);
   };
 
   const handleLoadSample = () => {
     const sample = createSampleQualityDataset();
     setWorkbook(null);
-    setTable(sample);
+    replaceActiveDataset(sample);
     recordRecent(sample);
-    setActiveTab('spc');
+    setActiveTab('data_explorer');
     showToast(lang === 'zh' ? '已加载精密轴套 60 组实测示例数据' : 'Loaded 60-point machining sample dataset');
   };
 
@@ -330,7 +458,7 @@ export default function App() {
       const text = await file.text();
       const snap = parseWorkspaceSnapshot(text);
       setWorkbook(null);
-      setTable(snap.dataset);
+      replaceActiveDataset(snap.dataset);
       if (snap.oee_resources.length > 0) setOeeResources(snap.oee_resources);
       if (snap.line_processes.length > 0) setLineProcesses(snap.line_processes);
       if (snap.fmea_items.length > 0) setFmeaItems(snap.fmea_items);
@@ -389,15 +517,29 @@ export default function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <OfflineIndicator lang={lang} />
+
         {/* Compact Workspace Topbar (shown outside Welcome Page, Live Monitor & TV Kiosk) */}
         {!kioskMode && activeTab !== 'home' && activeTab !== 'live_monitor' && (
           <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#2A2A2A] bg-[#181818] px-4">
             <div className="flex min-w-0 items-center gap-2 text-xs">
               <FileSpreadsheet className="h-4 w-4 shrink-0 text-[#8EABEA]" />
-              <span className="truncate font-medium text-[#EDEDED]">{table.name}</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('data_explorer')}
+                className="truncate font-medium text-[#EDEDED] hover:text-[#8EABEA]"
+                title={lang === 'zh' ? '点击进入 Data Explorer 清洗数据' : 'Open in Data Explorer'}
+              >
+                {table.name}
+              </button>
               <span className="shrink-0 text-[#737373] tabular-nums">
                 ({table.rows.length} × {table.columns.length})
               </span>
+              {cleaningLog.length > 0 && (
+                <span className="shrink-0 rounded border border-[#4F73DC]/40 bg-[#4F73DC]/12 px-1.5 py-0.5 font-mono text-[10px] text-[#8EABEA]">
+                  {lang === 'zh' ? `已清洗 ${cleaningLog.length}` : `${cleaningLog.length} cleaned`}
+                </span>
+              )}
               {table.sheetNames.length > 1 && (
                 <select
                   value={table.activeSheet}
@@ -421,6 +563,10 @@ export default function App() {
                 </span>
               )}
 
+              <ThemeSwitcher preference={themePref} onChange={setThemePref} lang={lang} />
+
+              <PWAInstallButton lang={lang} />
+
               <button
                 onClick={() => {
                   setActiveTab('live_monitor');
@@ -430,7 +576,7 @@ export default function App() {
                 title={lang === 'zh' ? '进入车间大屏实时看板' : 'Open Shop-Floor TV Kiosk'}
               >
                 <Monitor className="h-3.5 w-3.5 text-[#A3A3A3]" />
-                <span className="hidden lg:inline">{lang === 'zh' ? '大屏看板' : 'TV Board'}</span>
+                <span className="hidden xl:inline">{lang === 'zh' ? '大屏看板' : 'TV Board'}</span>
               </button>
 
               <button
@@ -447,7 +593,7 @@ export default function App() {
                 ) : (
                   <Cpu className="h-3.5 w-3.5 text-[#8EABEA]" />
                 )}
-                <span>
+                <span className="hidden lg:inline">
                   {bridgeConfig.mode === 'bridge'
                     ? lang === 'zh'
                       ? '本地桥接'
@@ -464,7 +610,7 @@ export default function App() {
                 title={lang === 'zh' ? '导出 .akia-web.json 工作区快照' : 'Export .akia-web.json snapshot'}
               >
                 <Download className="h-3.5 w-3.5 text-[#A3A3A3]" />
-                <span className="hidden sm:inline">{lang === 'zh' ? '导出快照' : 'Snapshot'}</span>
+                <span className="hidden xl:inline">{lang === 'zh' ? '导出快照' : 'Snapshot'}</span>
               </button>
 
               {!readOnlyMode && (
@@ -488,7 +634,7 @@ export default function App() {
                     title={lang === 'zh' ? '导入 .akia-web.json 工作区快照' : 'Import .akia-web.json snapshot'}
                   >
                     <Upload className="h-3.5 w-3.5 text-[#A3A3A3]" />
-                    <span className="hidden md:inline">{lang === 'zh' ? '导入快照' : 'Restore'}</span>
+                    <span className="hidden 2xl:inline">{lang === 'zh' ? '导入快照' : 'Restore'}</span>
                   </button>
 
                   <input
@@ -522,6 +668,9 @@ export default function App() {
           {activeTab === 'home' && (
             <WelcomePage
               lang={lang}
+              themePref={themePref}
+              resolvedTheme={resolvedTheme}
+              onChangeTheme={setThemePref}
               onUploadFile={handleUploadFile}
               onLoadSample={handleLoadSample}
               onNavigate={setActiveTab}
@@ -530,11 +679,27 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'data_explorer' && (
+            <DataExplorerTab
+              table={table}
+              originalTable={originalTable}
+              cleaningLog={cleaningLog}
+              onApplyCleanedTable={handleApplyCleanedTable}
+              onRestoreOriginal={handleRestoreOriginalTable}
+              onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
+              onLoadSample={handleLoadSample}
+              theme={resolvedTheme}
+              lang={lang}
+              readOnly={readOnlyMode}
+            />
+          )}
+
           {activeTab === 'spc' && (
             <SPCTab
               table={table}
               bridgeConfig={bridgeConfig}
               lang={lang}
+              onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
               onResult={(res, col) => {
                 setSpcResult(res);
                 pushHistory(
@@ -557,6 +722,7 @@ export default function App() {
               table={table}
               bridgeConfig={bridgeConfig}
               lang={lang}
+              onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
               onResult={(res, col) => {
                 setCapResult(res);
                 pushHistory(
@@ -604,6 +770,16 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'vsm' && (
+            <VSMTab
+              config={vsmConfig}
+              onChangeConfig={setVsmConfig}
+              theme={resolvedTheme}
+              lang={lang}
+              onHistoryRecord={(label, summary) => pushHistory('vsm', label, summary)}
+            />
+          )}
+
           {(activeTab === 'fmea' || activeTab === 'control_plan') && (
             <FMEATab
               modeView={activeTab}
@@ -633,6 +809,12 @@ export default function App() {
             <QualityLoopTab
               bridgeConfig={bridgeConfig}
               lang={lang}
+              fishbone={fishbone}
+              onChangeFishbone={setFishbone}
+              eightD={eightD}
+              onChangeEightD={setEightD}
+              preferredSubMode={qualityLoopMode}
+              lastHandoff={lastAnomalyHandoff}
               onHistoryRecord={(label, summary) => pushHistory('quality_loop', label, summary)}
             />
           )}
@@ -753,6 +935,14 @@ export default function App() {
         onOpenDiagnosis={handleOpenDiagnosis}
         onLoadSample={handleLoadSample}
         onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+        onChangeTheme={(next) => {
+          setThemePref(next);
+          showToast(
+            lang === 'zh'
+              ? `界面主题已切换为：${next === 'dark' ? '深色' : next === 'light' ? '浅色' : '跟随系统'}`
+              : `Theme switched to: ${next}`,
+          );
+        }}
         onOpenBridgeSettings={() => setBridgeModalOpen(true)}
         onExportSnapshot={handleExportSnapshot}
         onOpenGuide={() => setGuideOpen(true)}

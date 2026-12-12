@@ -1,7 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { BookOpen, ExternalLink } from 'lucide-react';
 import { APP_FULL_NAME, APP_VERSION } from '../analysis/constants';
+import type { ResolvedTheme, ThemePreference } from '../hooks/useTheme';
+import { PWAInstallButton } from './PWAInstallButton';
 import type { TabKey } from './Sidebar';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import { UserGuideModal } from './UserGuideModal';
 
 export interface RecentDatasetItem {
@@ -13,6 +16,9 @@ export interface RecentDatasetItem {
 
 interface WelcomePageProps {
   lang: 'zh' | 'en';
+  themePref: ThemePreference;
+  resolvedTheme: ResolvedTheme;
+  onChangeTheme: (next: ThemePreference) => void;
   onUploadFile: (file: File) => void;
   onLoadSample: () => void;
   onNavigate: (tab: TabKey) => void;
@@ -22,6 +28,9 @@ interface WelcomePageProps {
 
 export const WelcomePage: React.FC<WelcomePageProps> = ({
   lang,
+  themePref,
+  resolvedTheme,
+  onChangeTheme,
   onUploadFile,
   onLoadSample,
   onNavigate,
@@ -39,14 +48,21 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
     }
   };
 
+  const bgStyle =
+    resolvedTheme === 'light'
+      ? 'radial-gradient(640px circle at 50% 110px, rgba(59,96,204,0.08) 0%, rgba(59,96,204,0.02) 40%, rgba(245,246,248,0) 76%), #F5F6F8'
+      : 'radial-gradient(640px circle at 50% 110px, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.03) 38%, rgba(20,20,20,0) 76%), #141414';
+
   return (
     <div
       className="relative flex h-full w-full flex-col overflow-y-auto px-8 pb-12"
-      style={{
-        background:
-          'radial-gradient(640px circle at 50% 110px, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.03) 38%, rgba(20,20,20,0) 76%), #141414',
-      }}
+      style={{ background: bgStyle }}
     >
+      <div className="absolute top-4 right-5 z-10 flex items-center gap-2">
+        <ThemeSwitcher preference={themePref} onChange={onChangeTheme} lang={lang} />
+        <PWAInstallButton lang={lang} />
+      </div>
+
       <input
         ref={fileInputRef}
         type="file"
@@ -59,7 +75,7 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
         {/* Header wordmark matching ui/welcome_page.py */}
         <div className="flex flex-col items-center pt-16 pb-7">
           <img
-            src="/assets/logo_wordmark_light.png"
+            src={resolvedTheme === 'light' ? '/assets/logo_wordmark.png' : '/assets/logo_wordmark_light.png'}
             alt="AKIA"
             className="h-20 w-auto object-contain select-none"
           />
@@ -108,14 +124,56 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
           </div>
         </section>
 
-        {/* Secondary 2x2 grid matching ui/welcome_page.py */}
-        <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Secondary 3x2 grid with Web-native Data Explorer & VSM highlights */}
+        <section className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <button
+            onClick={() => onNavigate('data_explorer')}
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? 'Data Explorer 清洗与探索' : 'Data Explorer & EDA'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? '在线编辑清洗 · 箱线图与相关性热力图 · 一键还原'
+                : 'Inline cleaning, boxplots, Pearson heatmap & restore'}
+            </div>
+          </button>
+
+          <button
+            onClick={() => onNavigate('vsm')}
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? 'VSM 价值流图交互画布' : 'Interactive VSM Canvas'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? '工序与 WIP 库存三角 · 自动测算 Lead Time 与 PCE %'
+                : 'Process & WIP triangles · Live Lead Time & PCE %'}
+            </div>
+          </button>
+
+          <button
+            onClick={() => onNavigate('spc')}
+            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
+          >
+            <div className="text-[13px] text-[#EDEDED]">
+              {lang === 'zh' ? 'SPC 与 8D 异常闭环' : 'SPC & 8D Quality Loop'}
+            </div>
+            <div className="mt-1 text-[11px] text-[#A3A3A3]">
+              {lang === 'zh'
+                ? 'Nelson 判异与 Cpk 失格可一键带入 8D / 鱼骨图'
+                : 'One-click anomaly handoff into 8D & 6M Fishbone'}
+            </div>
+          </button>
+
           <button
             onClick={() => onNavigate('oee')}
             className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <div className="text-[13px] text-[#EDEDED]">
-              {lang === 'zh' ? 'IE 工具包 (OEE / 线平衡)' : 'IE Toolkit (OEE & Line Balance)'}
+              {lang === 'zh' ? 'IE 工具包 (OEE / 线平衡)' : 'IE Toolkit (OEE & Balance)'}
             </div>
             <div className="mt-1 text-[11px] text-[#A3A3A3]">
               {lang === 'zh'
@@ -125,30 +183,16 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigate('spc')}
-            className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
-          >
-            <div className="text-[13px] text-[#EDEDED]">
-              {lang === 'zh' ? '新建分析' : 'New SPC Analysis'}
-            </div>
-            <div className="mt-1 text-[11px] text-[#A3A3A3]">
-              {lang === 'zh'
-                ? '直接跳转到 SPC 控制图与 Nelson 八大判异规则'
-                : 'Jump to I-MR / XBar-R / XBar-S & 8 Nelson Rules'}
-            </div>
-          </button>
-
-          <button
             onClick={onOpenDiagnosis}
             className="akia-card-btn flex min-h-[72px] flex-col justify-center rounded-[10px] border border-[#333333] bg-[#1C1C1C] px-4 py-3 text-left hover:border-[#5C5C5C] hover:bg-[#242424]"
           >
             <div className="text-[13px] text-[#EDEDED]">
-              {lang === 'zh' ? '智能诊断' : 'Smart Diagnosis'}
+              {lang === 'zh' ? '智能诊断与汇总报告' : 'Smart Diagnosis & Reports'}
             </div>
             <div className="mt-1 text-[11px] text-[#A3A3A3]">
               {lang === 'zh'
-                ? '一键诊断当前工作表的稳定性与过程能力等级'
-                : 'One-click quality stability & capability check'}
+                ? '一键评估稳定性与能力等级 · 导出 PDF / Excel'
+                : 'One-click quality check · Export PDF & Excel'}
             </div>
           </button>
 
@@ -161,8 +205,8 @@ export const WelcomePage: React.FC<WelcomePageProps> = ({
             </div>
             <div className="mt-1 text-[11px] text-[#A3A3A3]">
               {lang === 'zh'
-                ? '产线工位拓扑 · 实时 OEE · 停机与成本损失监控'
-                : 'Plant topology, live OEE, downtime & cost monitoring'}
+                ? '产线工位拓扑 · 车间大屏 Kiosk 与只读模式'
+                : 'Plant topology, TV Kiosk & read-only board'}
             </div>
           </button>
         </section>

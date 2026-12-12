@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Play } from 'lucide-react';
+import { CheckCircle2, Play, Send } from 'lucide-react';
 import type { CapabilityResult } from '../analysis/capability';
 import {
   DEFAULT_BRIDGE_CONFIG,
@@ -7,6 +7,7 @@ import {
   type BridgeConfig,
   type ExecutionMeta,
 } from '../api/akiaClient';
+import type { AnomalyHandoffPayload } from '../lib/anomalyHandoff';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { CapabilityHistogramCanvas } from './CanvasCharts';
 import { NumberInput } from './NumberInput';
@@ -16,6 +17,7 @@ interface CapabilityTabProps {
   bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onResult: (res: CapabilityResult, column: string) => void;
+  onDispatchAnomalyTo8D?: (payload: AnomalyHandoffPayload) => void;
 }
 
 export const CapabilityTab: React.FC<CapabilityTabProps> = ({
@@ -23,6 +25,7 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
   onResult,
+  onDispatchAnomalyTo8D,
 }) => {
   const defaultCol = table.numericColumns[0] ?? table.columns[0] ?? '';
   const [column, setColumn] = useState<string>(defaultCol);
@@ -219,10 +222,39 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
                   )}
                 </div>
               </div>
-              <div className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${gradeColor(result.grade)}`}>
-                {lang === 'zh'
-                  ? `能力等级 ${result.grade} (${result.gradeLabelZh})`
-                  : `Grade ${result.grade} (${result.gradeLabelEn})`}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${gradeColor(result.grade)}`}>
+                  {lang === 'zh'
+                    ? `能力等级 ${result.grade} (${result.gradeLabelZh})`
+                    : `Grade ${result.grade} (${result.gradeLabelEn})`}
+                </div>
+                {onDispatchAnomalyTo8D &&
+                  ((result.cpk !== null && result.cpk < 1.33) ||
+                    result.grade === 'C' ||
+                    result.grade === 'D') && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onDispatchAnomalyTo8D({
+                          source: 'capability',
+                          titleZh: `[过程能力不足] ${column} Cpk=${result.cpk?.toFixed(3) ?? '—'} (等级 ${result.grade})`,
+                          titleEn: `[Capability Failure] ${column} Cpk=${result.cpk?.toFixed(3) ?? '—'} (Grade ${result.grade})`,
+                          summaryZh: `数据集「${table.name}」测量列 [${column}] 过程能力未达标：Cpk=${result.cpk?.toFixed(3) ?? '—'}、Ppk=${result.ppk?.toFixed(3) ?? '—'}、预期不良率 ${result.ppmTotal.toFixed(1)} PPM（规格 [${result.lsl ?? '—'}, ${result.usl ?? '—'}]）。`,
+                          summaryEn: `Column [${column}] in "${table.name}" failed capability threshold: Cpk=${result.cpk?.toFixed(3) ?? '—'}, Ppk=${result.ppk?.toFixed(3) ?? '—'}, expected ${result.ppmTotal.toFixed(1)} PPM (spec [${result.lsl ?? '—'}, ${result.usl ?? '—'}]).`,
+                          containmentZh: `将检验频次提升至加严抽样/全检，调整加工中心值向目标值 T=${result.target ?? '—'} 居中并复核过程波动源。`,
+                          containmentEn: `Escalate to tightened/100% screening, recenter process mean toward Target=${result.target ?? '—'}, and isolate dispersion sources.`,
+                          evidenceZh: `过程能力证据：N=${result.sampleSize}, μ=${result.mean.toFixed(4)}, σ_within=${result.stdWithin.toFixed(4)}, σ_overall=${result.stdOverall.toFixed(4)}, PPM=${result.ppmTotal.toFixed(1)}。`,
+                          evidenceEn: `Capability evidence: N=${result.sampleSize}, mean=${result.mean.toFixed(4)}, σ_within=${result.stdWithin.toFixed(4)}, σ_overall=${result.stdOverall.toFixed(4)}, PPM=${result.ppmTotal.toFixed(1)}.`,
+                          branchHint: 'method',
+                          timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+                        })
+                      }
+                      className="akia-btn-secondary flex items-center gap-1.5 rounded-lg border border-[#E00000]/45 bg-[#E00000]/12 px-2.5 py-1.5 text-xs text-[#FF7B7B] hover:border-[#E00000]"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{lang === 'zh' ? '能力失格带入 8D' : 'Escalate to 8D'}</span>
+                    </button>
+                  )}
               </div>
             </div>
 

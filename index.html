@@ -1,19 +1,43 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AKIA — Open-source Personal IE & Quality Analysis</title>
+    <title>AKIA-web — Open-source Personal IE & Quality Analysis</title>
     <meta
       name="description"
-      content="Open-source Personal IE & Quality Analysis Workspace — SPC, Process Capability, OEE, Line Balancing, FMEA, Control Plan, and Live SPC Dashboard."
+      content="Open-source Personal IE & Quality Analysis Workspace — Data Explorer, SPC, Process Capability, VSM, OEE, Line Balancing, FMEA, 8D Loop, and Live SPC Dashboard."
     />
-    <meta property="og:title" content="AKIA — Personal IE & Quality Analysis" />
+    <meta property="og:title" content="AKIA-web — Personal IE & Quality Analysis" />
     <meta
       property="og:description"
-      content="Statistical Process Control, Process Capability, OEE, Line Balancing, FMEA, Control Plan, and Live SPC Dashboard."
+      content="Offline-ready Statistical Process Control, Data Explorer, Value Stream Mapping, Process Capability, OEE, Line Balancing, FMEA, and 8D Quality Loop."
     />
+    <meta name="theme-color" content="#141414" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="AKIA-web" />
     <link rel="icon" type="image/png" href="/assets/logo.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('akia_web_theme_v1') || 'dark';
+          var resolved =
+            pref === 'system'
+              ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : pref === 'light'
+                ? 'light'
+                : 'dark';
+          document.documentElement.setAttribute('data-theme', resolved);
+          document.documentElement.style.colorScheme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', resolved === 'light' ? '#F5F6F8' : '#141414');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Play, Table2, TrendingUp } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Play, Send, Table2, TrendingUp } from 'lucide-react';
 import type { SPCChartType, SPCResult } from '../analysis/spc';
 import {
   DEFAULT_BRIDGE_CONFIG,
@@ -7,6 +7,7 @@ import {
   type BridgeConfig,
   type ExecutionMeta,
 } from '../api/akiaClient';
+import type { AnomalyHandoffPayload } from '../lib/anomalyHandoff';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { ControlChartCanvas } from './CanvasCharts';
 import { NumberInput } from './NumberInput';
@@ -16,6 +17,7 @@ interface SPCTabProps {
   bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onResult: (res: SPCResult, column: string) => void;
+  onDispatchAnomalyTo8D?: (payload: AnomalyHandoffPayload) => void;
 }
 
 export const SPCTab: React.FC<SPCTabProps> = ({
@@ -23,6 +25,7 @@ export const SPCTab: React.FC<SPCTabProps> = ({
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
   onResult,
+  onDispatchAnomalyTo8D,
 }) => {
   const defaultCol = table.numericColumns[0] ?? table.columns[0] ?? '';
   const [column, setColumn] = useState<string>(defaultCol);
@@ -397,13 +400,46 @@ export const SPCTab: React.FC<SPCTabProps> = ({
 
               {/* Violations Table */}
               <div className="rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4">
-                <div className="mb-3 flex items-center justify-between">
-                  <h4 className="text-xs font-medium text-[#EDEDED]">
-                    {lang === 'zh' ? 'Nelson 判异点明细' : 'Nelson Rule Violations'}
-                  </h4>
-                  <span className="text-xs text-[#737373]">
-                    {allViolations.length} {lang === 'zh' ? '条记录' : 'items'}
-                  </span>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h4 className="text-xs font-medium text-[#EDEDED]">
+                      {lang === 'zh' ? 'Nelson 判异点明细' : 'Nelson Rule Violations'}
+                    </h4>
+                    <span className="text-xs text-[#737373]">
+                      {allViolations.length} {lang === 'zh' ? '条记录' : 'items'}
+                    </span>
+                  </div>
+                  {allViolations.length > 0 && onDispatchAnomalyTo8D && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const top = allViolations.slice(0, 4);
+                        const detailZh = top
+                          .map((v) => `${v.chart} #${v.point}(Rule ${v.rule}: ${v.value.toFixed(4)})`)
+                          .join('；');
+                        const detailEn = top
+                          .map((v) => `${v.chart} #${v.point}(Rule ${v.rule}: ${v.value.toFixed(4)})`)
+                          .join('; ');
+                        onDispatchAnomalyTo8D({
+                          source: 'spc',
+                          titleZh: `[SPC 失控] ${column} (${result.chartType}) 检出 ${allViolations.length} 处 Nelson 判异`,
+                          titleEn: `[SPC Out-of-Control] ${column} (${result.chartType}): ${allViolations.length} Nelson violations`,
+                          summaryZh: `数据集「${table.name}」测量列 [${column}] 在 ${result.chartType} 控制图中触发 ${allViolations.length} 处 Nelson 判异（CL=${result.primaryChart.cl.toFixed(4)}, UCL=${result.primaryChart.ucl.toFixed(4)}, LCL=${result.primaryChart.lcl.toFixed(4)}）。`,
+                          summaryEn: `Column [${column}] in "${table.name}" triggered ${allViolations.length} Nelson rule violations on ${result.chartType} (CL=${result.primaryChart.cl.toFixed(4)}, UCL=${result.primaryChart.ucl.toFixed(4)}, LCL=${result.primaryChart.lcl.toFixed(4)}).`,
+                          containmentZh: `立即对失控批次及相邻样本加严 100% 全检并隔离可疑在制品，核查首件与换刀/参数偏移记录。`,
+                          containmentEn: `Immediately enforce 100% containment screening on affected lot and quarantine suspect WIP; verify setup/tool wear.`,
+                          evidenceZh: `SPC 判异点证据：${detailZh}。`,
+                          evidenceEn: `SPC violation evidence: ${detailEn}.`,
+                          branchHint: 'machine',
+                          timestamp: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+                        });
+                      }}
+                      className="akia-btn-secondary flex items-center gap-1.5 rounded-lg border border-[#E00000]/45 bg-[#E00000]/12 px-2.5 py-1 text-xs text-[#FF7B7B] hover:border-[#E00000]"
+                    >
+                      <Send className="h-3 w-3" />
+                      <span>{lang === 'zh' ? '一键带入 8D 闭环' : 'Send to 8D Loop'}</span>
+                    </button>
+                  )}
                 </div>
                 {allViolations.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-[#2A2A2A] py-5 text-center text-xs text-[#3E9B68]">

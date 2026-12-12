@@ -21,6 +21,7 @@ import {
   type LiveConnectionStatus,
   type LiveTelemetryEvent,
 } from '../api/liveStreamClient';
+import { getChartPalette, useResolvedTheme } from '../hooks/useTheme';
 
 interface LiveSample {
   t: number;
@@ -128,6 +129,7 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
   height = 175,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const [containerWidth, setContainerWidth] = useState(0);
 
   useEffect(() => {
@@ -153,6 +155,8 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
     cv.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    const pal = getChartPalette(theme);
+
     const pad = { left: 52, right: 12, top: 14, bottom: 22 };
     const x0 = pad.left;
     const y0 = pad.top;
@@ -161,7 +165,7 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
     const w = x1 - x0;
     const h = y1 - y0;
 
-    ctx.fillStyle = '#141414';
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const pts = channel.pts;
@@ -183,7 +187,7 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
     const Y = (v: number) => y1 - ((v - lo) / (hi - lo)) * h;
 
     // Grid
-    ctx.strokeStyle = '#2A2A2A';
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textAlign = 'right';
@@ -195,18 +199,18 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(val.toFixed(Math.abs(hi - lo) < 2 ? 3 : 1), x0 - 6, py);
     }
 
     // Spec shading & lines matching server/dashboard.html
-    ctx.fillStyle = 'rgba(224,0,0,0.07)';
+    ctx.fillStyle = pal.oosShade;
     ctx.fillRect(x0, y0, w, Math.max(0, Y(channel.usl) - y0));
     ctx.fillRect(x0, Y(channel.lsl), w, Math.max(0, y1 - Y(channel.lsl)));
 
     ctx.save();
     ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = '#9A3A62';
+    ctx.strokeStyle = pal.spec;
     ctx.lineWidth = 1.4;
     for (const [val, lbl] of [
       [channel.usl, 'USL'],
@@ -231,8 +235,8 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
 
     // Area + line
     const grad = ctx.createLinearGradient(0, y0, 0, y1);
-    grad.addColorStop(0, 'rgba(79,115,220,0.28)');
-    grad.addColorStop(1, 'rgba(79,115,220,0)');
+    grad.addColorStop(0, pal.isLight ? 'rgba(59,96,204,0.18)' : 'rgba(79,115,220,0.28)');
+    grad.addColorStop(1, pal.isLight ? 'rgba(59,96,204,0)' : 'rgba(79,115,220,0)');
     ctx.beginPath();
     pts.forEach((p, i) => {
       const px = X(i);
@@ -240,7 +244,7 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
-    ctx.strokeStyle = '#4F73DC';
+    ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
     ctx.stroke();
@@ -254,7 +258,7 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
     pts.forEach((p, i) => {
       if (p.v > channel.usl || p.v < channel.lsl) {
         ctx.beginPath();
-        ctx.fillStyle = '#E00000';
+        ctx.fillStyle = pal.bad;
         ctx.arc(X(i), Y(p.v), 4, 0, Math.PI * 2);
         ctx.fill();
       }
@@ -266,10 +270,10 @@ const LiveMiniCanvas: React.FC<{ channel: LiveChannel; height?: number }> = ({
     const ly = Y(last.v);
     const oos = last.v > channel.usl || last.v < channel.lsl;
     ctx.beginPath();
-    ctx.fillStyle = oos ? '#E00000' : '#4F73DC';
+    ctx.fillStyle = oos ? pal.bad : pal.accent;
     ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
     ctx.fill();
-  }, [channel, height, containerWidth]);
+  }, [channel, height, containerWidth, theme]);
 
   return (
     <canvas

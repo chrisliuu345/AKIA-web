@@ -6,6 +6,7 @@ import type {
   ParetoResult,
   SMEDResult,
 } from '../analysis/qualityEngineering';
+import { getChartPalette, useResolvedTheme } from '../hooks/useTheme';
 
 function setupCanvas(canvas: HTMLCanvasElement, height: number) {
   const rect = canvas.getBoundingClientRect();
@@ -38,14 +39,16 @@ export const OCCurveCanvas: React.FC<{
   height?: number;
 }> = ({ result, lang, height = 270 }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const resizeTick = useContainerResize(ref);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const { ctx, width } = setupCanvas(canvas, height);
+    const pal = getChartPalette(theme);
 
-    ctx.fillStyle = '#181818';
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, width, height);
 
     const pad = { top: 34, right: 24, bottom: 38, left: 52 };
@@ -60,14 +63,14 @@ export const OCCurveCanvas: React.FC<{
     ctx.font = '11px Inter, system-ui, sans-serif';
     for (let p = 0; p <= 100; p += 20) {
       const y = yOf(p);
-      ctx.strokeStyle = '#262626';
+      ctx.strokeStyle = pal.grid;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(pad.left, y);
       ctx.lineTo(width - pad.right, y);
       ctx.stroke();
 
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${p}%`, pad.left - 8, y);
@@ -78,7 +81,7 @@ export const OCCurveCanvas: React.FC<{
     for (let i = 0; i <= xTicks; i++) {
       const val = (maxX * i) / xTicks;
       const x = xOf(val);
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillText(`${val.toFixed(1)}%`, x, pad.top + plotH + 8);
@@ -95,11 +98,11 @@ export const OCCurveCanvas: React.FC<{
     ctx.lineTo(xOf(maxX), yOf(0));
     ctx.lineTo(xOf(0), yOf(0));
     ctx.closePath();
-    ctx.fillStyle = 'rgba(79, 115, 220, 0.12)';
+    ctx.fillStyle = pal.isLight ? 'rgba(59, 96, 204, 0.10)' : 'rgba(79, 115, 220, 0.12)';
     ctx.fill();
 
     // OC curve stroke
-    ctx.strokeStyle = '#4F73DC';
+    ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     result.ocCurve.forEach((pt, idx) => {
@@ -113,7 +116,7 @@ export const OCCurveCanvas: React.FC<{
     // AQL reference marker
     const aqlX = xOf(result.aql);
     const aqlY = yOf(result.paAtAqlPct);
-    ctx.strokeStyle = '#3E9B68';
+    ctx.strokeStyle = pal.ok;
     ctx.setLineDash([4, 3]);
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -122,7 +125,7 @@ export const OCCurveCanvas: React.FC<{
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = '#3E9B68';
+    ctx.fillStyle = pal.ok;
     ctx.beginPath();
     ctx.arc(aqlX, aqlY, 4.5, 0, Math.PI * 2);
     ctx.fill();
@@ -130,7 +133,7 @@ export const OCCurveCanvas: React.FC<{
     // LTPD (Pa = 10%) reference marker
     const ltpdX = xOf(Math.min(maxX, result.ltpdPct));
     const ltpdY = yOf(10);
-    ctx.strokeStyle = '#C4922A';
+    ctx.strokeStyle = pal.warn;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
     ctx.moveTo(ltpdX, pad.top);
@@ -138,7 +141,7 @@ export const OCCurveCanvas: React.FC<{
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = '#C4922A';
+    ctx.fillStyle = pal.warn;
     ctx.beginPath();
     ctx.arc(ltpdX, ltpdY, 4.5, 0, Math.PI * 2);
     ctx.fill();
@@ -151,24 +154,24 @@ export const OCCurveCanvas: React.FC<{
       lang === 'zh'
         ? `抽样特性曲线 (OC Curve · n=${result.sampleSize}, Ac=${result.ac}, Re=${result.re})`
         : `OC Curve (n=${result.sampleSize}, Ac=${result.ac}, Re=${result.re})`;
-    ctx.fillStyle = '#EDEDED';
+    ctx.fillStyle = pal.textPrimary;
     ctx.fillText(title, pad.left, 16);
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#3E9B68';
+    ctx.fillStyle = pal.ok;
     ctx.fillText(`● AQL ${result.aql}% (Pa ${result.paAtAqlPct}%)`, width - pad.right - 150, 16);
-    ctx.fillStyle = '#E5B85C';
+    ctx.fillStyle = pal.warnBright;
     ctx.fillText(`● LTPD ${result.ltpdPct}% (Pa 10%)`, width - pad.right, 16);
 
     // Axis title
-    ctx.fillStyle = '#737373';
+    ctx.fillStyle = pal.textMuted;
     ctx.textAlign = 'center';
     ctx.fillText(
       lang === 'zh' ? '批不良率 (%)' : 'Lot Defect Rate (%)',
       pad.left + plotW / 2,
       height - 9,
     );
-  }, [result, lang, height, resizeTick]);
+  }, [result, lang, height, resizeTick, theme]);
 
   return <canvas ref={ref} style={{ height }} className="w-full rounded-lg border border-[#2A2A2A]" />;
 };
@@ -181,14 +184,16 @@ export const ParetoChartCanvas: React.FC<{
   height?: number;
 }> = ({ result, lang, height = 280 }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const resizeTick = useContainerResize(ref);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const { ctx, width } = setupCanvas(canvas, height);
+    const pal = getChartPalette(theme);
 
-    ctx.fillStyle = '#181818';
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, width, height);
 
     const pad = { top: 36, right: 48, bottom: 52, left: 48 };
@@ -204,7 +209,12 @@ export const ParetoChartCanvas: React.FC<{
     ctx.font = '10.5px Inter, system-ui, sans-serif';
     for (let pct = 0; pct <= 100; pct += 20) {
       const y = yRight(pct);
-      ctx.strokeStyle = pct === 80 ? 'rgba(196, 146, 42, 0.55)' : '#262626';
+      ctx.strokeStyle =
+        pct === 80
+          ? pal.isLight
+            ? 'rgba(180, 83, 9, 0.45)'
+            : 'rgba(196, 146, 42, 0.55)'
+          : pal.grid;
       ctx.lineWidth = 1;
       if (pct === 80) ctx.setLineDash([4, 3]);
       ctx.beginPath();
@@ -213,13 +223,13 @@ export const ParetoChartCanvas: React.FC<{
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = pct === 80 ? '#E5B85C' : '#737373';
+      ctx.fillStyle = pct === 80 ? pal.warnBright : pal.textMuted;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(`${pct}%`, width - pad.right + 6, y);
 
       const cntTick = Math.round((maxCount * pct) / 100);
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.textAlign = 'right';
       ctx.fillText(`${cntTick}`, pad.left - 8, y);
     }
@@ -232,24 +242,29 @@ export const ParetoChartCanvas: React.FC<{
       const cx = pad.left + slotW * (idx + 0.5);
       const y = yLeft(row.count);
       const h = pad.top + plotH - y;
-      ctx.fillStyle = row.abcClass === 'A' ? '#4F73DC' : row.abcClass === 'B' ? '#3B518B' : '#333333';
+      ctx.fillStyle =
+        row.abcClass === 'A'
+          ? pal.accent
+          : row.abcClass === 'B'
+            ? pal.accentMuted
+            : pal.mutedBar;
       ctx.fillRect(cx - barW / 2, y, barW, h);
 
       // Count label on top of bar
-      ctx.fillStyle = '#EDEDED';
+      ctx.fillStyle = pal.textPrimary;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillText(`${row.count}`, cx, y - 4);
 
       // Truncated x label
       const shortLabel = row.category.length > 10 ? `${row.category.slice(0, 9)}…` : row.category;
-      ctx.fillStyle = '#A3A3A3';
+      ctx.fillStyle = pal.textSecondary;
       ctx.textBaseline = 'top';
       ctx.fillText(shortLabel, cx, pad.top + plotH + 8);
     });
 
     // Cumulative percentage line
-    ctx.strokeStyle = '#E5B85C';
+    ctx.strokeStyle = pal.warnBright;
     ctx.lineWidth = 2;
     ctx.beginPath();
     rows.forEach((row, idx) => {
@@ -263,11 +278,11 @@ export const ParetoChartCanvas: React.FC<{
     rows.forEach((row, idx) => {
       const cx = pad.left + slotW * (idx + 0.5);
       const cy = yRight(row.cumulativePct);
-      ctx.fillStyle = '#181818';
+      ctx.fillStyle = pal.surface;
       ctx.beginPath();
       ctx.arc(cx, cy, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#E5B85C';
+      ctx.strokeStyle = pal.warnBright;
       ctx.lineWidth = 2;
       ctx.stroke();
     });
@@ -276,7 +291,7 @@ export const ParetoChartCanvas: React.FC<{
     ctx.font = '11px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#EDEDED';
+    ctx.fillStyle = pal.textPrimary;
     ctx.fillText(
       lang === 'zh'
         ? `帕累托 80/20 排列图 · 关键少数 ${result.vitalFewCount} 项占 ${result.vitalFewSharePct}%`
@@ -284,7 +299,7 @@ export const ParetoChartCanvas: React.FC<{
       pad.left,
       17,
     );
-  }, [result, lang, height, resizeTick]);
+  }, [result, lang, height, resizeTick, theme]);
 
   return <canvas ref={ref} style={{ height }} className="w-full rounded-lg border border-[#2A2A2A]" />;
 };
@@ -312,14 +327,16 @@ export const FishboneDiagramCanvas: React.FC<{
   height?: number;
 }> = ({ data, lang, height = 310 }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const resizeTick = useContainerResize(ref);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const { ctx, width } = setupCanvas(canvas, height);
+    const pal = getChartPalette(theme);
 
-    ctx.fillStyle = '#181818';
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, width, height);
 
     const headW = Math.min(185, width * 0.25);
@@ -328,7 +345,7 @@ export const FishboneDiagramCanvas: React.FC<{
     const midY = height / 2;
 
     // Main horizontal spine
-    ctx.strokeStyle = '#8EABEA';
+    ctx.strokeStyle = pal.accentSoft;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(spineLeft, midY);
@@ -336,7 +353,7 @@ export const FishboneDiagramCanvas: React.FC<{
     ctx.stroke();
 
     // Arrowhead into effect box
-    ctx.fillStyle = '#8EABEA';
+    ctx.fillStyle = pal.accentSoft;
     ctx.beginPath();
     ctx.moveTo(spineRight, midY);
     ctx.lineTo(spineRight - 9, midY - 5);
@@ -347,15 +364,15 @@ export const FishboneDiagramCanvas: React.FC<{
     // Problem head box
     const boxX = spineRight + 4;
     const boxY = midY - 30;
-    ctx.fillStyle = '#242424';
-    ctx.strokeStyle = '#4F73DC';
+    ctx.fillStyle = pal.headBg;
+    ctx.strokeStyle = pal.accent;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.roundRect(boxX, boxY, headW, 60, 8);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#EDEDED';
+    ctx.fillStyle = pal.textPrimary;
     ctx.font = '11.5px Inter, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -378,7 +395,7 @@ export const FishboneDiagramCanvas: React.FC<{
       const tipX = anchorX - 42;
       const tipY = b.side === 'top' ? midY - ribDy : midY + ribDy;
 
-      ctx.strokeStyle = '#4A4A4A';
+      ctx.strokeStyle = pal.rib;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(anchorX, midY);
@@ -386,8 +403,8 @@ export const FishboneDiagramCanvas: React.FC<{
       ctx.stroke();
 
       // Category tag
-      ctx.fillStyle = '#202020';
-      ctx.strokeStyle = '#383838';
+      ctx.fillStyle = pal.tagBg;
+      ctx.strokeStyle = pal.tagBorder;
       ctx.lineWidth = 1;
       const label = lang === 'zh' ? b.zh : b.en;
       ctx.font = '11px Inter, system-ui, sans-serif';
@@ -398,7 +415,7 @@ export const FishboneDiagramCanvas: React.FC<{
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#8EABEA';
+      ctx.fillStyle = pal.accentSoft;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(label, tipX, tagY + 9.5);
@@ -410,21 +427,21 @@ export const FishboneDiagramCanvas: React.FC<{
         const frac = (idx + 1) / (causes.length + 1);
         const cx = anchorX + (tipX - anchorX) * frac;
         const cy = midY + (tipY - midY) * frac;
-        ctx.strokeStyle = '#333333';
+        ctx.strokeStyle = pal.subRib;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(cx, cy);
         ctx.lineTo(cx - 12, cy);
         ctx.stroke();
 
-        ctx.fillStyle = '#D4D4D4';
+        ctx.fillStyle = pal.textSecondary;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         const trimmed = cause.length > 14 ? `${cause.slice(0, 13)}…` : cause;
         ctx.fillText(trimmed, cx - 15, cy);
       });
     });
-  }, [data, lang, height, resizeTick]);
+  }, [data, lang, height, resizeTick, theme]);
 
   return <canvas ref={ref} style={{ height }} className="w-full rounded-lg border border-[#2A2A2A]" />;
 };
@@ -437,14 +454,16 @@ export const SMEDComparisonCanvas: React.FC<{
   height?: number;
 }> = ({ result, lang, height = 180 }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const resizeTick = useContainerResize(ref);
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const { ctx, width } = setupCanvas(canvas, height);
+    const pal = getChartPalette(theme);
 
-    ctx.fillStyle = '#181818';
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, width, height);
 
     const pad = { top: 36, right: 24, bottom: 26, left: 108 };
@@ -470,7 +489,7 @@ export const SMEDComparisonCanvas: React.FC<{
     ctx.font = '11.5px Inter, system-ui, sans-serif';
 
     bars.forEach((b) => {
-      ctx.fillStyle = '#A3A3A3';
+      ctx.fillStyle = pal.textSecondary;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(b.label, pad.left - 12, b.y + barH / 2);
@@ -479,19 +498,19 @@ export const SMEDComparisonCanvas: React.FC<{
       const extW = (b.external / maxMin) * plotW;
 
       // Internal downtime segment
-      ctx.fillStyle = '#C4922A';
+      ctx.fillStyle = pal.isLight ? '#D97706' : '#C4922A';
       ctx.fillRect(pad.left, b.y, intW, barH);
       if (intW > 42) {
-        ctx.fillStyle = '#141414';
+        ctx.fillStyle = pal.isLight ? '#FFFFFF' : '#141414';
         ctx.textAlign = 'center';
         ctx.fillText(`${b.internal}m`, pad.left + intW / 2, b.y + barH / 2);
       }
 
       // External offline segment
-      ctx.fillStyle = '#4F73DC';
+      ctx.fillStyle = pal.accent;
       ctx.fillRect(pad.left + intW, b.y, extW, barH);
       if (extW > 42) {
-        ctx.fillStyle = '#EDEDED';
+        ctx.fillStyle = '#FFFFFF';
         ctx.textAlign = 'center';
         ctx.fillText(`${b.external}m`, pad.left + intW + extW / 2, b.y + barH / 2);
       }
@@ -501,7 +520,7 @@ export const SMEDComparisonCanvas: React.FC<{
     ctx.font = '11px Inter, system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#EDEDED';
+    ctx.fillStyle = pal.textPrimary;
     ctx.fillText(
       lang === 'zh'
         ? `换模停机压缩 ${result.downtimeSavedMin} min (-${result.downtimeReductionPct}%)`
@@ -511,15 +530,15 @@ export const SMEDComparisonCanvas: React.FC<{
     );
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#E5B85C';
+    ctx.fillStyle = pal.warnBright;
     ctx.fillText(
       lang === 'zh' ? '■ 机内停机 (Internal)' : '■ Internal (Downtime)',
       width - pad.right - 145,
       17,
     );
-    ctx.fillStyle = '#8EABEA';
+    ctx.fillStyle = pal.accentSoft;
     ctx.fillText(lang === 'zh' ? '■ 机外准备 (External)' : '■ External (Offline)', width - pad.right, 17);
-  }, [result, lang, height, resizeTick]);
+  }, [result, lang, height, resizeTick, theme]);
 
   return <canvas ref={ref} style={{ height }} className="w-full rounded-lg border border-[#2A2A2A]" />;
 };

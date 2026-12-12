@@ -5,6 +5,7 @@ import type {
   RegressionResult,
   WeibullResult,
 } from '../analysis/advancedStats';
+import { getChartPalette, useResolvedTheme } from '../hooks/useTheme';
 
 function useCanvasWidth(ref: React.RefObject<HTMLCanvasElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -29,6 +30,7 @@ export const GageRRBarCanvas: React.FC<{
   height?: number;
 }> = ({ result, lang, height = 240 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const cw = useCanvasWidth(canvasRef);
 
   useEffect(() => {
@@ -44,7 +46,9 @@ export const GageRRBarCanvas: React.FC<{
     cv.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = '#141414';
+    const pal = getChartPalette(theme);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const pad = { left: 48, right: 24, top: 28, bottom: 38 };
@@ -58,7 +62,7 @@ export const GageRRBarCanvas: React.FC<{
     const Y = (pct: number) => y1 - (Math.min(100, Math.max(0, pct)) / 100) * h;
 
     // Grid
-    ctx.strokeStyle = '#242424';
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textAlign = 'right';
@@ -69,14 +73,14 @@ export const GageRRBarCanvas: React.FC<{
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(`${tick}%`, x0 - 8, py);
     }
 
     // 10% and 30% AIAG reference thresholds
     for (const [val, color, lbl] of [
-      [10, '#3E9B68', '10%'],
-      [30, '#C4922A', '30%'],
+      [10, pal.ok, '10%'],
+      [30, pal.warn, '30%'],
     ] as const) {
       const py = Y(val);
       ctx.save();
@@ -119,6 +123,7 @@ export const GageRRBarCanvas: React.FC<{
 
     const slotW = w / categories.length;
     const barW = Math.min(34, Math.max(16, slotW * 0.28));
+    const secondaryBarColor = pal.isLight ? '#7B9CEB' : '#8EABEA';
 
     categories.forEach((cat, idx) => {
       const cx = x0 + slotW * (idx + 0.5);
@@ -130,17 +135,17 @@ export const GageRRBarCanvas: React.FC<{
         const bh = Math.max(1, y1 - by);
         ctx.fillStyle = color;
         ctx.fillRect(bx, by, barW, bh);
-        ctx.fillStyle = '#D4D4D4';
+        ctx.fillStyle = pal.textPrimary;
         ctx.font = '10px "Inter", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillText(`${pct.toFixed(1)}%`, bx + barW / 2, by - 3);
       };
 
-      drawBar(b1x, cat.contrib, '#4F73DC');
-      drawBar(b2x, cat.sv, '#8EABEA');
+      drawBar(b1x, cat.contrib, pal.accent);
+      drawBar(b2x, cat.sv, secondaryBarColor);
 
-      ctx.fillStyle = '#A3A3A3';
+      ctx.fillStyle = pal.textSecondary;
       ctx.font = '11px "Inter", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
@@ -151,16 +156,16 @@ export const GageRRBarCanvas: React.FC<{
     ctx.font = '10.5px "Inter", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#4F73DC';
+    ctx.fillStyle = pal.accent;
     ctx.fillRect(x0, 9, 10, 10);
-    ctx.fillStyle = '#A3A3A3';
+    ctx.fillStyle = pal.textSecondary;
     ctx.fillText(lang === 'zh' ? '%方差贡献 (%Contribution)' : '%Contribution', x0 + 14, 14);
     const offset = lang === 'zh' ? 168 : 112;
-    ctx.fillStyle = '#8EABEA';
+    ctx.fillStyle = secondaryBarColor;
     ctx.fillRect(x0 + offset, 9, 10, 10);
-    ctx.fillStyle = '#A3A3A3';
+    ctx.fillStyle = pal.textSecondary;
     ctx.fillText(lang === 'zh' ? '%研究变异 (%StudyVar)' : '%StudyVar', x0 + offset + 14, 14);
-  }, [result, lang, height, cw]);
+  }, [result, lang, height, cw, theme]);
 
   return (
     <canvas
@@ -178,6 +183,7 @@ export const RegressionChartCanvas: React.FC<{
   height?: number;
 }> = ({ result, height = 270 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const cw = useCanvasWidth(canvasRef);
 
   useEffect(() => {
@@ -193,7 +199,9 @@ export const RegressionChartCanvas: React.FC<{
     cv.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = '#141414';
+    const pal = getChartPalette(theme);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const pts = result.points;
@@ -222,7 +230,7 @@ export const RegressionChartCanvas: React.FC<{
     const Y = (v: number) => y1 - ((v - minY) / (maxY - minY)) * h;
 
     // Grid
-    ctx.strokeStyle = '#242424';
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textBaseline = 'middle';
@@ -234,7 +242,7 @@ export const RegressionChartCanvas: React.FC<{
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(yv.toFixed(1), x0 - 8, py);
     }
 
@@ -242,7 +250,7 @@ export const RegressionChartCanvas: React.FC<{
     const b0 = result.coefficients[0]?.estimate ?? 0;
     const b1 = result.coefficients[1]?.estimate ?? 0;
     const b2 = result.coefficients[2]?.estimate ?? 0;
-    ctx.strokeStyle = '#3E9B68';
+    ctx.strokeStyle = pal.ok;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     const steps = 100;
@@ -261,7 +269,7 @@ export const RegressionChartCanvas: React.FC<{
       const px = X(pt.x);
       const py = Y(pt.y);
       const pfit = Y(pt.fitted);
-      ctx.strokeStyle = 'rgba(142, 171, 234, 0.35)';
+      ctx.strokeStyle = pal.isLight ? 'rgba(59, 96, 204, 0.30)' : 'rgba(142, 171, 234, 0.35)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(px, py);
@@ -269,21 +277,21 @@ export const RegressionChartCanvas: React.FC<{
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.fillStyle = '#4F73DC';
+      ctx.fillStyle = pal.accent;
       ctx.arc(px, py, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#EDEDED';
+      ctx.strokeStyle = pal.dotOutline;
       ctx.lineWidth = 1;
       ctx.stroke();
     }
 
     // X axis
-    ctx.strokeStyle = '#333333';
+    ctx.strokeStyle = pal.axis;
     ctx.beginPath();
     ctx.moveTo(x0, y1 + 0.5);
     ctx.lineTo(x1, y1 + 0.5);
     ctx.stroke();
-    ctx.fillStyle = '#737373';
+    ctx.fillStyle = pal.textMuted;
     ctx.textBaseline = 'top';
     const xTicks = Math.max(3, Math.min(5, Math.floor(w / 85)));
     for (let i = 0; i <= xTicks; i++) {
@@ -291,7 +299,7 @@ export const RegressionChartCanvas: React.FC<{
       ctx.textAlign = i === 0 ? 'left' : i === xTicks ? 'right' : 'center';
       ctx.fillText(xv.toFixed(1), X(xv), y1 + 8);
     }
-  }, [result, height, cw]);
+  }, [result, height, cw, theme]);
 
   return (
     <canvas
@@ -310,6 +318,7 @@ export const WeibullSurvivalCanvas: React.FC<{
   height?: number;
 }> = ({ result, lang, height = 270 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const cw = useCanvasWidth(canvasRef);
 
   useEffect(() => {
@@ -325,7 +334,9 @@ export const WeibullSurvivalCanvas: React.FC<{
     cv.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = '#141414';
+    const pal = getChartPalette(theme);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const curve = result.survivalCurve;
@@ -344,7 +355,7 @@ export const WeibullSurvivalCanvas: React.FC<{
     const Y = (r: number) => y1 - r * h;
 
     // Grid
-    ctx.strokeStyle = '#242424';
+    ctx.strokeStyle = pal.grid;
     ctx.lineWidth = 1;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textBaseline = 'middle';
@@ -355,14 +366,14 @@ export const WeibullSurvivalCanvas: React.FC<{
       ctx.moveTo(x0, py);
       ctx.lineTo(x1, py);
       ctx.stroke();
-      ctx.fillStyle = '#737373';
+      ctx.fillStyle = pal.textMuted;
       ctx.fillText(`${Math.round(r * 100)}%`, x0 - 8, py);
     }
 
     // Area under survival curve
     const grad = ctx.createLinearGradient(0, y0, 0, y1);
-    grad.addColorStop(0, 'rgba(62, 155, 104, 0.25)');
-    grad.addColorStop(1, 'rgba(62, 155, 104, 0)');
+    grad.addColorStop(0, pal.isLight ? 'rgba(21, 128, 61, 0.16)' : 'rgba(62, 155, 104, 0.25)');
+    grad.addColorStop(1, pal.isLight ? 'rgba(21, 128, 61, 0)' : 'rgba(62, 155, 104, 0)');
     ctx.beginPath();
     curve.forEach((pt, idx) => {
       const px = X(pt.t);
@@ -370,7 +381,7 @@ export const WeibullSurvivalCanvas: React.FC<{
       if (idx === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
-    ctx.strokeStyle = '#3E9B68';
+    ctx.strokeStyle = pal.ok;
     ctx.lineWidth = 2.2;
     ctx.stroke();
     ctx.lineTo(X(maxT), y1);
@@ -382,16 +393,16 @@ export const WeibullSurvivalCanvas: React.FC<{
     // Empirical survival dots (1 - medianRank)
     for (const pt of result.points) {
       ctx.beginPath();
-      ctx.fillStyle = '#8EABEA';
+      ctx.fillStyle = pal.accentSoft;
       ctx.arc(X(pt.time), Y(1 - pt.medianRank), 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // B10, B50, and Eta vertical markers with collision-free spacing
     const marks = [
-      { t: result.b10, label: `B10 ${result.b10.toFixed(0)}`, color: '#C4922A' },
-      { t: result.b50, label: `B50 ${result.b50.toFixed(0)}`, color: '#4F73DC' },
-      { t: result.eta, label: `η ${result.eta.toFixed(0)}`, color: '#E00000' },
+      { t: result.b10, label: `B10 ${result.b10.toFixed(0)}`, color: pal.warn },
+      { t: result.b50, label: `B50 ${result.b50.toFixed(0)}`, color: pal.accent },
+      { t: result.eta, label: `η ${result.eta.toFixed(0)}`, color: pal.bad },
     ];
     let lastRight = -Infinity;
     ctx.font = '10px "Inter", monospace';
@@ -420,12 +431,12 @@ export const WeibullSurvivalCanvas: React.FC<{
     }
 
     // X axis
-    ctx.strokeStyle = '#333333';
+    ctx.strokeStyle = pal.axis;
     ctx.beginPath();
     ctx.moveTo(x0, y1 + 0.5);
     ctx.lineTo(x1, y1 + 0.5);
     ctx.stroke();
-    ctx.fillStyle = '#737373';
+    ctx.fillStyle = pal.textMuted;
     ctx.font = '11px "Inter", sans-serif';
     ctx.textBaseline = 'top';
     for (let i = 0; i <= 4; i++) {
@@ -435,10 +446,10 @@ export const WeibullSurvivalCanvas: React.FC<{
     }
 
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#737373';
+    ctx.fillStyle = pal.textMuted;
     ctx.font = '10px "Inter", sans-serif';
     ctx.fillText(lang === 'zh' ? '可靠度 R(t) 随时间衰减曲线' : 'Survival Probability R(t)', x1, y1 + 22);
-  }, [result, lang, height, cw]);
+  }, [result, lang, height, cw, theme]);
 
   return (
     <canvas
@@ -457,6 +468,7 @@ export const DOEParetoCanvas: React.FC<{
   height?: number;
 }> = ({ result, lang, height = 240 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const theme = useResolvedTheme();
   const cw = useCanvasWidth(canvasRef);
 
   useEffect(() => {
@@ -472,7 +484,9 @@ export const DOEParetoCanvas: React.FC<{
     cv.height = Math.round(cssH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    ctx.fillStyle = '#141414';
+    const pal = getChartPalette(theme);
+
+    ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, cssW, cssH);
 
     const rows = result.effects;
@@ -489,18 +503,19 @@ export const DOEParetoCanvas: React.FC<{
     const maxAbs = Math.max(...rows.map((r) => r.absEffect), 0.01);
     const slotH = h / rows.length;
     const barH = Math.min(22, Math.max(12, slotH * 0.62));
+    const negColor = pal.isLight ? '#D97706' : '#C4922A';
 
     // Top legend
     ctx.font = '10.5px "Inter", sans-serif';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#4F73DC';
+    ctx.fillStyle = pal.accent;
     ctx.fillRect(x0, 8, 9, 9);
-    ctx.fillStyle = '#A3A3A3';
+    ctx.fillStyle = pal.textSecondary;
     ctx.fillText(lang === 'zh' ? '正向效应 (+)' : 'Positive (+)', x0 + 13, 12.5);
-    ctx.fillStyle = '#C4922A';
+    ctx.fillStyle = negColor;
     ctx.fillRect(x0 + 104, 8, 9, 9);
-    ctx.fillStyle = '#A3A3A3';
+    ctx.fillStyle = pal.textSecondary;
     ctx.fillText(lang === 'zh' ? '负向效应 (-)' : 'Negative (-)', x0 + 117, 12.5);
 
     rows.forEach((row, idx) => {
@@ -508,18 +523,18 @@ export const DOEParetoCanvas: React.FC<{
       const bw = Math.max(2, (row.absEffect / maxAbs) * w);
 
       // Term label
-      ctx.fillStyle = '#EDEDED';
+      ctx.fillStyle = pal.textPrimary;
       ctx.font = '11px "Inter", monospace';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(row.term, x0 - 10, cy);
 
       // Bar
-      ctx.fillStyle = row.effect >= 0 ? '#4F73DC' : '#C4922A';
+      ctx.fillStyle = row.effect >= 0 ? pal.accent : negColor;
       ctx.fillRect(x0, cy - barH / 2, bw, barH);
 
       // Value + %Contribution
-      ctx.fillStyle = '#A3A3A3';
+      ctx.fillStyle = pal.textSecondary;
       ctx.font = '10.5px "Inter", monospace';
       ctx.textAlign = 'left';
       const sign = row.effect >= 0 ? '+' : '';
@@ -527,13 +542,13 @@ export const DOEParetoCanvas: React.FC<{
     });
 
     // Vertical baseline
-    ctx.strokeStyle = '#333333';
+    ctx.strokeStyle = pal.axis;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x0 + 0.5, y0);
     ctx.lineTo(x0 + 0.5, y1);
     ctx.stroke();
-  }, [result, lang, height, cw]);
+  }, [result, lang, height, cw, theme]);
 
   return (
     <canvas
