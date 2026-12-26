@@ -1,0 +1,9 @@
+{
+  "install": "if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund --no-package-lock; fi",
+  "terminals": [
+    {
+      "name": "Dev Server",
+      "command": "npm run dev"
+    }
+  ]
+}
