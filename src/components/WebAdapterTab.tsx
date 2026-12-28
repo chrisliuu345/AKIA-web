@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
+import { APP_VERSION } from '../analysis/constants';
 import { NumberInput } from './NumberInput';
 import {
   buildDefaultPayload,
@@ -362,7 +363,7 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                         {lang === 'zh' ? 'AKIA-web 演进历程（Phase 1–5 已交付）' : 'AKIA-web Evolution Timeline (Phases 1–5 Shipped)'}
                       </span>
                       <span className="font-mono text-[11px] text-[#3E9B68]">
-                        {lang === 'zh' ? '基线 v4.7.0 · 全部回归通过' : 'Baseline v4.7.0 · All Tests Green'}
+                        {lang === 'zh' ? `基线 v${APP_VERSION} · 全部回归通过` : `Baseline v${APP_VERSION} · All Tests Green`}
                       </span>
                     </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

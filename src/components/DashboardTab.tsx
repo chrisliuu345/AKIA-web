@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ArrowUpRight, Download, FileSpreadsheet, FileText, Printer, Sparkles } from 'lucide-react';
 import type { CapabilityResult } from '../analysis/capability';
+import { APP_VERSION } from '../analysis/constants';
+import type { CleaningLogEntry } from '../analysis/dataExplorer';
 import type { ControlPlanRow, FMEAItem } from '../analysis/fmea';
 import { getFmeaStats } from '../analysis/fmea';
 import type { LineBalanceResult, OEEResult, ProcessStep, ResourceRow } from '../analysis/ie';
+import type { EightDStep, FishboneData } from '../analysis/qualityEngineering';
 import type { SPCResult } from '../analysis/spc';
+import { analyzeVSM, type VSMConfig } from '../analysis/vsmEngine';
 import type { DataTable } from '../lib/dataLoader';
 import {
   downloadHtmlReport,
@@ -23,6 +27,10 @@ interface DashboardTabProps {
   lineProcesses: ProcessStep[];
   fmeaItems: FMEAItem[];
   controlPlan: ControlPlanRow[];
+  vsmConfig?: VSMConfig;
+  eightD?: EightDStep[];
+  fishbone?: FishboneData;
+  cleaningLog?: CleaningLogEntry[];
   onNavigate: (tab: TabKey) => void;
   onNotify?: (msg: string) => void;
   lang: 'zh' | 'en';
@@ -38,11 +46,23 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   lineProcesses,
   fmeaItems,
   controlPlan,
+  vsmConfig,
+  eightD,
+  fishbone,
+  cleaningLog,
   onNavigate,
   onNotify,
   lang,
 }) => {
   const fmeaStats = getFmeaStats(fmeaItems);
+  const vsmResult = useMemo(() => (vsmConfig ? analyzeVSM(vsmConfig) : null), [vsmConfig]);
+  const eightDStats = useMemo(() => {
+    const steps = eightD ?? [];
+    const done = steps.filter((s) => s.status === 'done').length;
+    const inProgress = steps.filter((s) => s.status === 'in_progress').length;
+    const pending = steps.filter((s) => s.status === 'pending').length;
+    return { total: steps.length, done, inProgress, pending };
+  }, [eightD]);
 
   const reportPayload = {
     lang,
@@ -55,6 +75,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     lineProcesses,
     fmeaItems,
     controlPlan,
+    vsmConfig,
+    vsmResult,
+    eightD,
+    fishbone,
+    cleaningLogCount: cleaningLog?.length ?? 0,
   };
 
   const handlePrintPdf = () => {
@@ -76,14 +101,24 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
 
   const exportFullReport = () => {
     const payload = {
-      app: 'AKIA Web v4.7.0',
+      app: `AKIA-web v${APP_VERSION}`,
       generatedAt: new Date().toISOString(),
       dataset: table.name,
+      cleaningLogCount: cleaningLog?.length ?? 0,
       spc: spcResult,
       capability: capResult,
       oee: oeeResult,
       lineBalance: lbResult,
       fmeaSummary: fmeaStats,
+      vsm: vsmResult ? { config: vsmConfig, analysis: vsmResult } : null,
+      qualityLoop:
+        eightD || fishbone
+          ? {
+              eightDStats,
+              eightD: eightD ?? [],
+              fishbone: fishbone ?? null,
+            }
+          : null,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -163,6 +198,36 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       target: 'fmea',
     });
   }
+  if (vsmResult) {
+    const bnCount = vsmResult.bottleneckIds.length;
+    findings.push({
+      level: bnCount > 0 ? 'bad' : vsmResult.pcePct < 5 ? 'warn' : 'ok',
+      title:
+        lang === 'zh'
+          ? `VSM 过程周期效率 PCE = ${vsmResult.pcePct.toFixed(1)}%${bnCount > 0 ? ` · ${bnCount} 个节拍瓶颈工序` : ' · 无超节拍瓶颈'}`
+          : `VSM PCE = ${vsmResult.pcePct.toFixed(1)}%${bnCount > 0 ? ` · ${bnCount} Takt bottleneck(s)` : ' · No Takt bottleneck'}`,
+      detail:
+        lang === 'zh'
+          ? `节拍 = ${vsmResult.taktTimeSec.toFixed(1)}s · 交付周期 = ${vsmResult.totalLeadTimeDays.toFixed(2)} 天 · VA = ${vsmResult.totalVaSec.toFixed(0)}s · RTY = ${vsmResult.rolledThroughputYieldPct.toFixed(1)}%`
+          : `Takt = ${vsmResult.taktTimeSec.toFixed(1)}s · Lead Time = ${vsmResult.totalLeadTimeDays.toFixed(2)} d · VA = ${vsmResult.totalVaSec.toFixed(0)}s · RTY = ${vsmResult.rolledThroughputYieldPct.toFixed(1)}%`,
+      target: 'vsm',
+    });
+  }
+  if (eightDStats.total > 0) {
+    const allDone = eightDStats.done === eightDStats.total;
+    findings.push({
+      level: allDone ? 'ok' : 'warn',
+      title:
+        lang === 'zh'
+          ? `8D 质量闭环进度 ${eightDStats.done}/${eightDStats.total} 步已完成`
+          : `8D Quality Loop progress: ${eightDStats.done}/${eightDStats.total} steps closed`,
+      detail:
+        lang === 'zh'
+          ? `进行中 ${eightDStats.inProgress} · 待处理 ${eightDStats.pending}${fishbone?.problem ? ` · 当前焦点：${fishbone.problem}` : ''}`
+          : `${eightDStats.inProgress} in progress · ${eightDStats.pending} pending${fishbone?.problem ? ` · Focus: ${fishbone.problem}` : ''}`,
+      target: 'quality_loop',
+    });
+  }
 
   return (
     <div className="h-full overflow-y-auto p-5">
@@ -174,6 +239,11 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <p className="text-xs text-[#737373]">
             {lang === 'zh' ? '当前工作表' : 'Active Dataset'}: {table.name} ({table.rows.length}{' '}
             {lang === 'zh' ? '行' : 'rows'})
+            {cleaningLog && cleaningLog.length > 0 && (
+              <span className="ml-2 text-[#8EABEA]">
+                · {lang === 'zh' ? `已执行 ${cleaningLog.length} 次清洗` : `${cleaningLog.length} cleaning steps`}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -209,7 +279,7 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
       </div>
 
       {/* Top KPI Cards */}
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <button
           onClick={() => onNavigate('spc')}
           className="akia-card-btn group rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
@@ -277,6 +347,52 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
           <div className="mt-2 text-2xl font-semibold text-[#C4922A] tabular-nums">
             {fmeaStats.high}
           </div>
+        </button>
+
+        <button
+          onClick={() => onNavigate('vsm')}
+          className="akia-card-btn group rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? 'VSM 效率 PCE' : 'VSM PCE %'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#EDEDED]" />
+          </div>
+          <div className="mt-2 text-2xl font-semibold text-[#8EABEA] tabular-nums">
+            {vsmResult ? `${vsmResult.pcePct.toFixed(1)}%` : '—'}
+          </div>
+          {vsmResult && (
+            <div className="mt-0.5 text-[10px] text-[#737373] tabular-nums">
+              {lang === 'zh'
+                ? `交付 ${vsmResult.totalLeadTimeDays.toFixed(2)} 天`
+                : `LT ${vsmResult.totalLeadTimeDays.toFixed(2)} d`}
+            </div>
+          )}
+        </button>
+
+        <button
+          onClick={() => onNavigate('quality_loop')}
+          className="akia-card-btn group rounded-xl border border-[#2A2A2A] bg-[#1C1C1C] p-4 text-left hover:border-[#5C5C5C]"
+        >
+          <div className="flex items-center justify-between text-xs text-[#737373]">
+            <span>{lang === 'zh' ? '8D 闭环进度' : '8D Closure'}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#EDEDED]" />
+          </div>
+          <div
+            className={`mt-2 text-2xl font-semibold tabular-nums ${
+              eightDStats.total > 0 && eightDStats.done === eightDStats.total
+                ? 'text-[#3E9B68]'
+                : 'text-[#EDEDED]'
+            }`}
+          >
+            {eightDStats.total > 0 ? `${eightDStats.done}/${eightDStats.total}` : '—'}
+          </div>
+          {eightDStats.total > 0 && (
+            <div className="mt-0.5 text-[10px] text-[#737373] tabular-nums">
+              {lang === 'zh'
+                ? `进行中 ${eightDStats.inProgress}`
+                : `${eightDStats.inProgress} active`}
+            </div>
+          )}
         </button>
       </div>
 

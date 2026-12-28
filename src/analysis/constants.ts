@@ -1,6 +1,6 @@
 export const APP_NAME = 'AKIA';
 export const APP_FULL_NAME = 'Open-source Personal IE & Quality Analysis';
-export const APP_VERSION = '4.7.0';
+export const APP_VERSION = '4.8.0';
 
 export interface ChartConstants {
   A2: number;

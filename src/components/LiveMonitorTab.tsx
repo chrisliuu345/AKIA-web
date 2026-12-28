@@ -14,7 +14,12 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { OEE_GOOD, OEE_WORLD_CLASS } from '../analysis/constants';
-import type { BridgeConfig } from '../api/akiaClient';
+import {
+  fetchLiveChannelHistory,
+  fetchLivePlantTopology,
+  postLiveDowntimeAction,
+  type BridgeConfig,
+} from '../api/akiaClient';
 import {
   deriveWebSocketUrl,
   LiveTelemetryClient,
@@ -31,6 +36,7 @@ interface LiveSample {
 interface LiveChannel {
   id: string;
   lineId: string;
+  remoteLineName?: string;
   lineZh: string;
   lineEn: string;
   stationZh: string;
@@ -50,6 +56,7 @@ interface LineDowntime {
   downtimeMin: number;
   unitCost: number;
   downtimeCostPerMin: number;
+  remoteLineName?: string;
 }
 
 const REASON_CODES: { id: string; zh: string; en: string }[] = [
@@ -318,6 +325,7 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
     'line-a': REASON_CODES[0].id,
     'line-b': REASON_CODES[0].id,
   });
+  const [reasonOptions, setReasonOptions] = useState<{ id: string; zh: string; en: string }[]>(REASON_CODES);
   const [downtime, setDowntime] = useState<Record<string, LineDowntime>>({
     'line-a': { down: false, reasonId: '', downtimeMin: 3.5, unitCost: 28, downtimeCostPerMin: 45 },
     'line-b': { down: false, reasonId: '', downtimeMin: 1.2, unitCost: 62, downtimeCostPerMin: 80 },
@@ -343,13 +351,137 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
     return () => clearInterval(t);
   }, []);
 
-  // Live WebSocket subscription when sourceMode === 'websocket'
+  // Live WebSocket subscription + optional AKIA-local REST topology/history hydration
   useEffect(() => {
     if (sourceMode !== 'websocket') {
       setWsStatus('idle');
       setWsDetail('');
+      setReasonOptions(REASON_CODES);
       return;
     }
+
+    let cancelled = false;
+
+    const hydrateFromPlantApi = async () => {
+      const plant = await fetchLivePlantTopology(bridgeConfig);
+      if (cancelled || !plant || plant.lines.length === 0) return;
+
+      if (plant.downtime_reason_codes && plant.downtime_reason_codes.length > 0) {
+        const mapped = plant.downtime_reason_codes.map((code) => {
+          const builtin = REASON_CODES.find((r) => r.id === code);
+          return builtin ?? { id: code, zh: code, en: code };
+        });
+        setReasonOptions(mapped);
+      }
+
+      const discovered: LiveChannel[] = [];
+      const nextDowntime: Record<string, LineDowntime> = {};
+      const nextReasons: Record<string, string> = {};
+
+      for (const line of plant.lines) {
+        const lineId = line.name;
+        nextDowntime[lineId] = {
+          down: false,
+          reasonId: '',
+          downtimeMin: 0,
+          unitCost: typeof line.unit_cost === 'number' && Number.isFinite(line.unit_cost) ? line.unit_cost : 35,
+          downtimeCostPerMin:
+            typeof line.downtime_cost_per_min === 'number' && Number.isFinite(line.downtime_cost_per_min)
+              ? line.downtime_cost_per_min
+              : 50,
+          remoteLineName: line.name,
+        };
+        if (plant.downtime_reason_codes?.length) {
+          nextReasons[lineId] = plant.downtime_reason_codes[0];
+        }
+
+        for (const st of line.stations ?? []) {
+          for (const ch of st.channels ?? []) {
+            const spec = st.specs?.[ch];
+            const usl =
+              spec?.usl !== undefined && spec?.usl !== null && Number.isFinite(Number(spec.usl))
+                ? Number(spec.usl)
+                : 10.2;
+            const lsl =
+              spec?.lsl !== undefined && spec?.lsl !== null && Number.isFinite(Number(spec.lsl))
+                ? Number(spec.lsl)
+                : 9.8;
+            const mean = (usl + lsl) / 2;
+            const sigma = Math.max(0.01, Math.abs(usl - lsl) / 6);
+            discovered.push({
+              id: `${st.device}:${ch}`,
+              lineId,
+              remoteLineName: line.name,
+              lineZh: line.name,
+              lineEn: line.name,
+              stationZh: st.name,
+              stationEn: st.name,
+              device: st.device,
+              channel: ch,
+              usl,
+              lsl,
+              mean,
+              sigma,
+              pts: [],
+            });
+          }
+        }
+      }
+
+      if (discovered.length === 0 || cancelled) return;
+
+      const withHistory = await Promise.all(
+        discovered.map(async (ch) => {
+          const hist = await fetchLiveChannelHistory(bridgeConfig, ch.device, ch.channel, 60);
+          if (hist.length === 0) return ch;
+          const pts = hist.slice(-80).map((p) => ({ t: p.t, v: p.v }));
+          const hasSpec = plant.lines.some((ln) =>
+            ln.stations?.some(
+              (st) =>
+                st.device === ch.device &&
+                st.specs?.[ch.channel]?.usl != null &&
+                st.specs?.[ch.channel]?.lsl != null,
+            ),
+          );
+          if (hasSpec) {
+            return { ...ch, pts };
+          }
+          const vals = pts.map((p) => p.v);
+          const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+          const spread = Math.max(0.01, (Math.max(...vals) - Math.min(...vals)) * 0.75 || Math.abs(avg) * 0.05);
+          return {
+            ...ch,
+            mean: avg,
+            usl: Number((avg + spread).toFixed(4)),
+            lsl: Number((avg - spread).toFixed(4)),
+            sigma: Math.max(0.005, spread / 3),
+            pts,
+          };
+        }),
+      );
+
+      if (cancelled) return;
+      setChannels(withHistory);
+      setDowntime((prev) => {
+        const merged = { ...nextDowntime };
+        for (const [k, v] of Object.entries(prev)) {
+          if (merged[k]) {
+            merged[k] = {
+              ...merged[k],
+              down: v.down,
+              reasonId: v.reasonId,
+              downtimeMin: v.downtimeMin,
+            };
+          }
+        }
+        return merged;
+      });
+      if (Object.keys(nextReasons).length > 0) {
+        setSelectedReason((prev) => ({ ...nextReasons, ...prev }));
+      }
+    };
+
+    void hydrateFromPlantApi();
 
     const handleTelemetryEvent = (ev: LiveTelemetryEvent) => {
       setWsEventsCount((c) => c + 1);
@@ -380,6 +512,7 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
             {
               id: ev.channelId,
               lineId,
+              remoteLineName: ev.lineId,
               lineZh: `局域网产线 · ${lineId}`,
               lineEn: `LAN Line · ${lineId}`,
               stationZh: `${dev} 实时采集`,
@@ -406,6 +539,7 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
                     downtimeMin: 0,
                     unitCost: 35,
                     downtimeCostPerMin: 50,
+                    remoteLineName: ev.lineId,
                   },
                 },
           );
@@ -418,6 +552,7 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
             downtimeMin: 0,
             unitCost: 35,
             downtimeCostPerMin: 50,
+            remoteLineName: ev.lineId,
           };
           return {
             ...prev,
@@ -442,6 +577,7 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
     client.connect();
 
     return () => {
+      cancelled = true;
       client.disconnect();
     };
   }, [sourceMode, bridgeConfig]);
@@ -595,6 +731,12 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
           lang === 'zh'
             ? `正在连接 WebSocket 实时总线 (${wsDetail || wsUrlPreview})...`
             : `Connecting to WebSocket bus (${wsDetail || wsUrlPreview})...`,
+      };
+    }
+    if (wsDetail.startsWith('WS 1008') || wsDetail.startsWith('WS 1013')) {
+      return {
+        dot: 'bg-[#E00000]',
+        subtitle: wsDetail,
       };
     }
     return {
@@ -854,40 +996,74 @@ export const LiveMonitorTab: React.FC<LiveMonitorTabProps> = ({
                   {!readOnlyMode && (
                     <div className="flex items-center gap-2 text-xs">
                       <select
-                        value={selectedReason[ls.lineId] ?? REASON_CODES[0].id}
+                        value={selectedReason[ls.lineId] ?? reasonOptions[0]?.id ?? REASON_CODES[0].id}
                         onChange={(e) =>
                           setSelectedReason((prev) => ({ ...prev, [ls.lineId]: e.target.value }))
                         }
                         className="rounded-md border border-[#333333] bg-[#1C1C1C] px-2 py-1 text-xs text-[#EDEDED]"
                       >
-                        {REASON_CODES.map((rc) => (
+                        {reasonOptions.map((rc) => (
                           <option key={rc.id} value={rc.id}>
                             {lang === 'zh' ? rc.zh : rc.en}
                           </option>
                         ))}
                       </select>
                       <button
-                        onClick={() =>
+                        onClick={() => {
+                          const reasonId = selectedReason[ls.lineId] ?? reasonOptions[0]?.id ?? REASON_CODES[0].id;
+                          const serverLine = ls.dt.remoteLineName || ls.chs[0]?.remoteLineName || ls.lineName;
                           setDowntime((prev) => ({
                             ...prev,
                             [ls.lineId]: {
-                              ...prev[ls.lineId],
+                              ...(prev[ls.lineId] ?? ls.dt),
                               down: true,
-                              reasonId: selectedReason[ls.lineId] ?? REASON_CODES[0].id,
+                              reasonId,
                             },
-                          }))
-                        }
+                          }));
+                          if (sourceMode === 'websocket' && wsStatus === 'connected') {
+                            void postLiveDowntimeAction(bridgeConfig, {
+                              line: serverLine,
+                              action: 'start',
+                              reason: reasonId,
+                              device: ls.chs[0]?.device ?? '',
+                            }).then((res) => {
+                              if (!res.ok) {
+                                onNotify(
+                                  lang === 'zh'
+                                    ? `远端停机同步失败：${res.error ?? '未知错误'}`
+                                    : `Remote downtime sync failed: ${res.error ?? 'unknown error'}`,
+                                );
+                              }
+                            });
+                          }
+                        }}
                         className="akia-btn-primary rounded-lg bg-[#E8E8E8] px-2.5 py-1 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
                       >
                         {lang === 'zh' ? '停机' : 'Stop'}
                       </button>
                       <button
-                        onClick={() =>
+                        onClick={() => {
+                          const serverLine = ls.dt.remoteLineName || ls.chs[0]?.remoteLineName || ls.lineName;
                           setDowntime((prev) => ({
                             ...prev,
-                            [ls.lineId]: { ...prev[ls.lineId], down: false, reasonId: '' },
-                          }))
-                        }
+                            [ls.lineId]: { ...(prev[ls.lineId] ?? ls.dt), down: false, reasonId: '' },
+                          }));
+                          if (sourceMode === 'websocket' && wsStatus === 'connected') {
+                            void postLiveDowntimeAction(bridgeConfig, {
+                              line: serverLine,
+                              action: 'end',
+                              device: ls.chs[0]?.device ?? '',
+                            }).then((res) => {
+                              if (!res.ok) {
+                                onNotify(
+                                  lang === 'zh'
+                                    ? `远端恢复同步失败：${res.error ?? '未知错误'}`
+                                    : `Remote resume sync failed: ${res.error ?? 'unknown error'}`,
+                                );
+                              }
+                            });
+                          }
+                        }}
                         className="akia-btn-secondary rounded-lg border border-[#333333] bg-[#1C1C1C] px-2.5 py-1 text-xs text-[#A3A3A3] hover:border-[#5C5C5C] hover:bg-[#242424] hover:text-[#EDEDED]"
                       >
                         {lang === 'zh' ? '恢复' : 'Resume'}

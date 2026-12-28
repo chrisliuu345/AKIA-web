@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Play, Send } from 'lucide-react';
-import type { CapabilityResult } from '../analysis/capability';
+import {
+  inferDefaultSpecLimits,
+  type CapabilityResult,
+  type InferredSpecLimits,
+} from '../analysis/capability';
 import {
   DEFAULT_BRIDGE_CONFIG,
   runCapabilityContract,
@@ -28,29 +32,52 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
   onDispatchAnomalyTo8D,
 }) => {
   const defaultCol = table.numericColumns[0] ?? table.columns[0] ?? '';
+  const initialSpec = inferDefaultSpecLimits(
+    defaultCol ? extractNumericSeries(table, defaultCol) : [],
+    table.source === 'sample',
+  );
   const [column, setColumn] = useState<string>(defaultCol);
-  const [uslText, setUslText] = useState<string>('10.4');
-  const [lslText, setLslText] = useState<string>('9.6');
-  const [targetText, setTargetText] = useState<string>('10.0');
+  const [uslText, setUslText] = useState<string>(String(initialSpec.usl));
+  const [lslText, setLslText] = useState<string>(String(initialSpec.lsl));
+  const [targetText, setTargetText] = useState<string>(String(initialSpec.target));
   const [subgroupSize, setSubgroupSize] = useState<number>(5);
   const [result, setResult] = useState<CapabilityResult | null>(null);
   const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lastSpecKeyRef = useRef<string>(`${table.name}|${table.activeSheet}|${table.source}|${defaultCol}`);
 
   useEffect(() => {
     const nextCol = table.numericColumns.includes(column)
       ? column
       : (table.numericColumns[0] ?? table.columns[0] ?? '');
-    setColumn(nextCol);
+    if (nextCol !== column) {
+      setColumn(nextCol);
+    }
   }, [table]);
 
-  const runAnalysis = async (targetCol = column, isCancelled?: () => boolean) => {
+  const runAnalysis = async (
+    targetCol = column,
+    isCancelled?: () => boolean,
+    specOverride?: InferredSpecLimits,
+  ) => {
     try {
       setError(null);
       const values = extractNumericSeries(table, targetCol);
-      const usl = uslText.trim() !== '' && Number.isFinite(Number(uslText)) ? Number(uslText) : null;
-      const lsl = lslText.trim() !== '' && Number.isFinite(Number(lslText)) ? Number(lslText) : null;
-      const target = targetText.trim() !== '' && Number.isFinite(Number(targetText)) ? Number(targetText) : null;
+      const usl = specOverride
+        ? specOverride.usl
+        : uslText.trim() !== '' && Number.isFinite(Number(uslText))
+          ? Number(uslText)
+          : null;
+      const lsl = specOverride
+        ? specOverride.lsl
+        : lslText.trim() !== '' && Number.isFinite(Number(lslText))
+          ? Number(lslText)
+          : null;
+      const target = specOverride
+        ? specOverride.target
+        : targetText.trim() !== '' && Number.isFinite(Number(targetText))
+          ? Number(targetText)
+          : null;
       const { data: res, meta } = await runCapabilityContract(
         { values, usl, lsl, target, subgroupSize },
         bridgeConfig,
@@ -70,7 +97,20 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
   useEffect(() => {
     if (!column) return;
     let cancelled = false;
-    void runAnalysis(column, () => cancelled);
+    const specKey = `${table.name}|${table.activeSheet}|${table.source}|${column}`;
+    let specOverride: InferredSpecLimits | undefined;
+    if (specKey !== lastSpecKeyRef.current) {
+      lastSpecKeyRef.current = specKey;
+      const inferred = inferDefaultSpecLimits(
+        extractNumericSeries(table, column),
+        table.source === 'sample',
+      );
+      setUslText(String(inferred.usl));
+      setLslText(String(inferred.lsl));
+      setTargetText(String(inferred.target));
+      specOverride = inferred;
+    }
+    void runAnalysis(column, () => cancelled, specOverride);
     return () => {
       cancelled = true;
     };

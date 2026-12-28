@@ -3,7 +3,9 @@ import { APP_VERSION } from '../analysis/constants';
 import type { CapabilityResult } from '../analysis/capability';
 import { calcRpn, getFmeaStats, type ControlPlanRow, type FMEAItem } from '../analysis/fmea';
 import type { LineBalanceResult, OEEResult, ProcessStep, ResourceRow } from '../analysis/ie';
+import type { EightDStep, FishboneBranchKey, FishboneData } from '../analysis/qualityEngineering';
 import type { SPCResult } from '../analysis/spc';
+import type { VSMAnalysisResult, VSMConfig } from '../analysis/vsmEngine';
 import type { DataTable } from './dataLoader';
 
 export interface QualityReportPayload {
@@ -17,6 +19,11 @@ export interface QualityReportPayload {
   lineProcesses: ProcessStep[];
   fmeaItems: FMEAItem[];
   controlPlan: ControlPlanRow[];
+  vsmConfig?: VSMConfig;
+  vsmResult?: VSMAnalysisResult | null;
+  eightD?: EightDStep[];
+  fishbone?: FishboneData;
+  cleaningLogCount?: number;
 }
 
 export function escapeHtml(input: unknown): string {
@@ -389,8 +396,142 @@ export function buildPrintableReportHtml(data: QualityReportPayload): string {
         : ''
     }
 
+    ${
+      data.vsmConfig && data.vsmResult
+        ? `<section>
+            <h2>${escapeHtml(zh ? '8. VSM 价值流精益指标与工序明细' : '8. VSM Lean Metrics & Process Steps')}</h2>
+            <table>
+              <tr>
+                <th>${zh ? '节拍 Takt' : 'Takt Time'}</th><td class="num">${data.vsmResult.taktTimeSec.toFixed(1)} s</td>
+                <th>${zh ? '交付周期 Lead Time' : 'Lead Time'}</th><td class="num">${data.vsmResult.totalLeadTimeDays.toFixed(2)} ${zh ? '天' : 'd'}</td>
+                <th>${zh ? '增值时间 VA' : 'VA Time'}</th><td class="num">${data.vsmResult.totalVaSec.toFixed(0)} s</td>
+                <th>PCE %</th><td class="num"><strong>${data.vsmResult.pcePct.toFixed(2)}%</strong></td>
+              </tr>
+              <tr>
+                <th>${zh ? '流通合格率 RTY' : 'RTY'}</th><td class="num">${data.vsmResult.rolledThroughputYieldPct.toFixed(1)}%</td>
+                <th>${zh ? '作业人数' : 'Operators'}</th><td class="num">${data.vsmResult.totalOperators}</td>
+                <th>${zh ? '瓶颈工序数' : 'Bottlenecks'}</th><td class="num">${data.vsmResult.bottleneckIds.length}</td>
+                <th>${zh ? '价值流名称' : 'Stream'}</th><td>${escapeHtml(data.vsmConfig.name)}</td>
+              </tr>
+            </table>
+            <table style="margin-top:8px">
+              <thead>
+                <tr>
+                  <th>${zh ? '工序名称' : 'Process'}</th>
+                  <th class="num">C/T (s)</th>
+                  <th class="num">C/O (min)</th>
+                  <th class="num">${zh ? '稼动率' : 'Uptime'}</th>
+                  <th class="num">FPY</th>
+                  <th class="num">${zh ? '前置 WIP' : 'WIP Before'}</th>
+                  <th>${zh ? '物流模式' : 'Flow'}</th>
+                  <th>${zh ? '瓶颈判定' : 'Status'}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.vsmConfig.processes
+                  .map((p) => {
+                    const metric = data.vsmResult?.processMetrics.find((m) => m.id === p.id);
+                    const isBn = Boolean(metric?.isBottleneck);
+                    return `<tr>
+                      <td>${escapeHtml(p.name)}</td>
+                      <td class="num">${p.cycleTimeSec.toFixed(1)}</td>
+                      <td class="num">${p.changeoverMin.toFixed(1)}</td>
+                      <td class="num">${p.uptimePct.toFixed(1)}%</td>
+                      <td class="num">${p.fpyPct.toFixed(1)}%</td>
+                      <td class="num">${p.wipBefore}</td>
+                      <td>${escapeHtml(p.flowMode === 'pull' ? (zh ? '拉动' : 'Pull') : zh ? '推动' : 'Push')}</td>
+                      <td><span class="badge ${isBn ? 'bad' : 'ok'}">${escapeHtml(isBn ? (zh ? '超节拍' : 'Bottleneck') : zh ? '正常' : 'OK')}</span></td>
+                    </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </section>`
+        : ''
+    }
+
+    ${
+      (data.eightD && data.eightD.length > 0) || data.fishbone
+        ? `<section>
+            <h2>${escapeHtml(zh ? '9. 8D 闭环改善与 6M 鱼骨图根因' : '9. 8D Quality Closure & 6M Fishbone')}</h2>
+            ${
+              data.fishbone
+                ? `<div style="margin-bottom:8px;padding:8px 10px;border:1px solid #e5e5e5;border-radius:6px;background:#fafafa">
+                    <div style="font-weight:600;margin-bottom:4px">${escapeHtml(zh ? '问题焦点' : 'Problem Statement')}: ${escapeHtml(data.fishbone.problem)}</div>
+                    <div style="font-size:11px;color:#404040">
+                      ${(
+                        [
+                          ['man', zh ? '人' : 'Man'],
+                          ['machine', zh ? '机' : 'Machine'],
+                          ['material', zh ? '料' : 'Material'],
+                          ['method', zh ? '法' : 'Method'],
+                          ['measurement', zh ? '测' : 'Measurement'],
+                          ['environment', zh ? '环' : 'Environment'],
+                        ] as [FishboneBranchKey, string][]
+                      )
+                        .map(([key, label]) => {
+                          const causes = data.fishbone?.branches[key] ?? [];
+                          return causes.length > 0
+                            ? `<div><strong>${escapeHtml(label)}:</strong> ${causes.map((c) => escapeHtml(c)).join(' · ')}</div>`
+                            : '';
+                        })
+                        .join('')}
+                    </div>
+                  </div>`
+                : ''
+            }
+            ${
+              data.eightD && data.eightD.length > 0
+                ? `<table>
+                    <thead>
+                      <tr>
+                        <th style="width:52px">${zh ? '步骤' : 'Code'}</th>
+                        <th style="width:150px">${zh ? '阶段名称' : 'Discipline'}</th>
+                        <th style="width:110px">${zh ? '责任人' : 'Owner'}</th>
+                        <th style="width:82px">${zh ? '状态' : 'Status'}</th>
+                        <th>${zh ? '措施与验证记录' : 'Details & Verification'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.eightD
+                        .map((step) => {
+                          const cls =
+                            step.status === 'done'
+                              ? 'ok'
+                              : step.status === 'in_progress'
+                                ? 'warn'
+                                : 'muted';
+                          const statusLabel =
+                            step.status === 'done'
+                              ? zh
+                                ? '已完成'
+                                : 'Done'
+                              : step.status === 'in_progress'
+                                ? zh
+                                  ? '进行中'
+                                  : 'Active'
+                                : zh
+                                  ? '待处理'
+                                  : 'Pending';
+                          return `<tr>
+                            <td><strong>${escapeHtml(step.code)}</strong></td>
+                            <td>${escapeHtml(zh ? step.titleZh : step.titleEn)}</td>
+                            <td>${escapeHtml(step.owner)}</td>
+                            <td><span class="badge ${cls}">${escapeHtml(statusLabel)}</span></td>
+                            <td>${escapeHtml(step.content)}</td>
+                          </tr>`;
+                        })
+                        .join('')}
+                    </tbody>
+                  </table>`
+                : ''
+            }
+          </section>`
+        : ''
+    }
+
     <div class="footer">
-      <span>AKIA-web · Apache License 2.0 · Local-First Web Twin &amp; Extension</span>
+      <span>AKIA-web v${escapeHtml(APP_VERSION)} · Apache License 2.0 · Local-First Web Twin &amp; Extension</span>
       <span>${escapeHtml(zh ? '支持浏览器打印另存为 PDF (A4)' : 'Print-ready A4 layout (Save as PDF via browser print)')}</span>
     </div>
   </div>
@@ -449,8 +590,21 @@ export function printQualityReportAsPdf(data: QualityReportPayload): void {
  * Exports a standardized multi-sheet Excel (.xlsx) workbook bundling all active module tables.
  */
 export function exportStandardWorkbook(data: QualityReportPayload): string {
-  const { table, spcResult, capResult, oeeResult, oeeResources, lbResult, lineProcesses, fmeaItems, controlPlan } =
-    data;
+  const {
+    table,
+    spcResult,
+    capResult,
+    oeeResult,
+    oeeResources,
+    lbResult,
+    lineProcesses,
+    fmeaItems,
+    controlPlan,
+    vsmConfig,
+    vsmResult,
+    eightD,
+    cleaningLogCount,
+  } = data;
   const wb = XLSX.utils.book_new();
 
   // 1. Summary sheet
@@ -458,6 +612,7 @@ export function exportStandardWorkbook(data: QualityReportPayload): string {
     { Module: 'Metadata', Metric: 'App Version', Value: `AKIA-web v${APP_VERSION}` },
     { Module: 'Metadata', Metric: 'Dataset', Value: table.name },
     { Module: 'Metadata', Metric: 'Rows x Columns', Value: `${table.rows.length} x ${table.columns.length}` },
+    { Module: 'Metadata', Metric: 'Cleaning Steps', Value: String(cleaningLogCount ?? 0) },
     {
       Module: 'SPC',
       Metric: 'Chart Type',
@@ -502,6 +657,21 @@ export function exportStandardWorkbook(data: QualityReportPayload): string {
       Value: `${getFmeaStats(fmeaItems).high} / ${fmeaItems.length}`,
     },
   ];
+  if (vsmResult) {
+    summaryRows.push(
+      { Module: 'VSM', Metric: 'PCE %', Value: `${vsmResult.pcePct.toFixed(2)}%` },
+      { Module: 'VSM', Metric: 'Lead Time (days)', Value: vsmResult.totalLeadTimeDays.toFixed(3) },
+      { Module: 'VSM', Metric: 'Bottlenecks', Value: String(vsmResult.bottleneckIds.length) },
+    );
+  }
+  if (eightD && eightD.length > 0) {
+    const done = eightD.filter((s) => s.status === 'done').length;
+    summaryRows.push({
+      Module: 'EightD',
+      Metric: 'Closed Steps',
+      Value: `${done} / ${eightD.length}`,
+    });
+  }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Summary');
 
   // 2. Active Dataset
@@ -600,6 +770,50 @@ export function exportStandardWorkbook(data: QualityReportPayload): string {
         })),
       ),
       'Control_Plan',
+    );
+  }
+
+  // 8. VSM Process Steps
+  if (vsmConfig && vsmConfig.processes.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        vsmConfig.processes.map((p) => {
+          const metric = vsmResult?.processMetrics.find((m) => m.id === p.id);
+          return {
+            ID: p.id,
+            Process: p.name,
+            Cycle_Time_s: p.cycleTimeSec,
+            Changeover_min: p.changeoverMin,
+            Uptime_Pct: p.uptimePct,
+            FPY_Pct: p.fpyPct,
+            Operators: p.operators,
+            WIP_Before: p.wipBefore,
+            WIP_Wait_Days: metric ? Number(metric.wipWaitDays.toFixed(3)) : '',
+            Flow_Mode: p.flowMode,
+            Is_Bottleneck: metric ? (metric.isBottleneck ? 'Yes' : 'No') : '',
+          };
+        }),
+      ),
+      'VSM',
+    );
+  }
+
+  // 9. 8D Quality Closure
+  if (eightD && eightD.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        eightD.map((step) => ({
+          Code: step.code,
+          Title_ZH: step.titleZh,
+          Title_EN: step.titleEn,
+          Owner: step.owner,
+          Status: step.status,
+          Content: step.content,
+        })),
+      ),
+      'EightD_Closure',
     );
   }
 

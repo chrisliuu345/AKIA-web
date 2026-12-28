@@ -1,6 +1,9 @@
 import { APP_VERSION } from '../analysis/constants';
+import type { CleaningLogEntry } from '../analysis/dataExplorer';
 import type { ControlPlanRow, FMEAItem } from '../analysis/fmea';
 import type { ProcessStep, ResourceRow } from '../analysis/ie';
+import type { EightDStep, FishboneBranchKey, FishboneData } from '../analysis/qualityEngineering';
+import type { MaterialFlowMode, VSMConfig, VSMProcessNode } from '../analysis/vsmEngine';
 import {
   DEFAULT_BRIDGE_CONFIG,
   validateBridgeUrl,
@@ -11,44 +14,87 @@ import type { DataTable } from './dataLoader';
 export const WORKSPACE_SNAPSHOT_FORMAT = 'akia-web-snapshot';
 export const WORKSPACE_SNAPSHOT_SCHEMA_VERSION = '1.0';
 
+const FISHBONE_BRANCH_KEYS: FishboneBranchKey[] = [
+  'man',
+  'machine',
+  'material',
+  'method',
+  'measurement',
+  'environment',
+];
+
 export interface WorkspaceSnapshot {
   schema_version: '1.0';
   format: 'akia-web-snapshot';
   app_version: string;
   exported_at: string;
   dataset: DataTable;
+  original_dataset?: DataTable;
+  cleaning_log?: CleaningLogEntry[];
   oee_resources: ResourceRow[];
   line_processes: ProcessStep[];
   fmea_items: FMEAItem[];
   control_plan: ControlPlanRow[];
+  vsm_config?: VSMConfig;
+  fishbone?: FishboneData;
+  eight_d?: EightDStep[];
   bridge_config?: BridgeConfig;
 }
 
 export interface SnapshotSourceState {
   table: DataTable;
+  originalTable?: DataTable;
+  cleaningLog?: CleaningLogEntry[];
   oeeResources: ResourceRow[];
   lineProcesses: ProcessStep[];
   fmeaItems: FMEAItem[];
   controlPlan: ControlPlanRow[];
+  vsmConfig?: VSMConfig;
+  fishbone?: FishboneData;
+  eightD?: EightDStep[];
   bridgeConfig: BridgeConfig;
 }
 
-export function buildWorkspaceSnapshot(state: SnapshotSourceState): WorkspaceSnapshot {
+function cloneTable(ds: DataTable): DataTable {
   return {
+    name: ds.name,
+    source: ds.source,
+    sheetNames: [...ds.sheetNames],
+    activeSheet: ds.activeSheet,
+    columns: [...ds.columns],
+    numericColumns: [...ds.numericColumns],
+    rows: ds.rows.map((r) => ({ ...r })),
+    loadedAt: ds.loadedAt,
+  };
+}
+
+function cloneFishbone(fb: FishboneData): FishboneData {
+  const branches = {} as Record<FishboneBranchKey, string[]>;
+  for (const key of FISHBONE_BRANCH_KEYS) {
+    branches[key] = Array.isArray(fb.branches[key]) ? [...fb.branches[key]] : [];
+  }
+  return { problem: fb.problem, branches };
+}
+
+function cloneVsmConfig(cfg: VSMConfig): VSMConfig {
+  return {
+    name: cfg.name,
+    supplierName: cfg.supplierName,
+    customerName: cfg.customerName,
+    dailyDemand: cfg.dailyDemand,
+    availableSecPerDay: cfg.availableSecPerDay,
+    finishedWip: cfg.finishedWip,
+    processes: cfg.processes.map((p) => ({ ...p })),
+  };
+}
+
+export function buildWorkspaceSnapshot(state: SnapshotSourceState): WorkspaceSnapshot {
+  const snapshot: WorkspaceSnapshot = {
     schema_version: WORKSPACE_SNAPSHOT_SCHEMA_VERSION,
     format: WORKSPACE_SNAPSHOT_FORMAT,
     app_version: APP_VERSION,
     exported_at: new Date().toISOString(),
-    dataset: {
-      name: state.table.name,
-      source: state.table.source,
-      sheetNames: [...state.table.sheetNames],
-      activeSheet: state.table.activeSheet,
-      columns: [...state.table.columns],
-      numericColumns: [...state.table.numericColumns],
-      rows: state.table.rows.map((r) => ({ ...r })),
-      loadedAt: state.table.loadedAt,
-    },
+    dataset: cloneTable(state.table),
     oee_resources: state.oeeResources.map((r) => ({ ...r })),
     line_processes: state.lineProcesses.map((p) => ({
       ...p,
@@ -64,6 +110,24 @@ export function buildWorkspaceSnapshot(state: SnapshotSourceState): WorkspaceSna
       autoFallback: state.bridgeConfig.autoFallback,
     },
   };
+
+  if (state.originalTable) {
+    snapshot.original_dataset = cloneTable(state.originalTable);
+  }
+  if (state.cleaningLog && state.cleaningLog.length > 0) {
+    snapshot.cleaning_log = state.cleaningLog.map((entry) => ({ ...entry }));
+  }
+  if (state.vsmConfig) {
+    snapshot.vsm_config = cloneVsmConfig(state.vsmConfig);
+  }
+  if (state.fishbone) {
+    snapshot.fishbone = cloneFishbone(state.fishbone);
+  }
+  if (state.eightD && state.eightD.length > 0) {
+    snapshot.eight_d = state.eightD.map((step) => ({ ...step }));
+  }
+
+  return snapshot;
 }
 
 export function downloadWorkspaceSnapshot(state: SnapshotSourceState): string {
@@ -101,29 +165,8 @@ function toSafeString(val: unknown, fallback = ''): string {
   return String(val);
 }
 
-/**
- * Strictly validates and parses an `.akia-web.json` workspace snapshot.
- */
-export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
-  let parsed: any;
-  try {
-    parsed = JSON.parse(rawJson);
-  } catch {
-    throw new Error('快照文件不是有效的 JSON 格式');
-  }
-
-  if (!parsed || typeof parsed !== 'object') {
-    throw new Error('快照根节点必须为 JSON 对象');
-  }
-  if (parsed.format !== WORKSPACE_SNAPSHOT_FORMAT) {
-    throw new Error(`不支持的快照类型，期望 format="${WORKSPACE_SNAPSHOT_FORMAT}"`);
-  }
-  if (parsed.schema_version !== WORKSPACE_SNAPSHOT_SCHEMA_VERSION) {
-    throw new Error(`不支持的 schema_version: ${String(parsed.schema_version ?? 'missing')}`);
-  }
-
-  // Validate dataset
-  const ds = parsed.dataset;
+function parseDataTable(raw: unknown, fallbackName: string): DataTable {
+  const ds = raw as Record<string, unknown> | null;
   if (!ds || typeof ds !== 'object' || !Array.isArray(ds.columns) || !Array.isArray(ds.rows)) {
     throw new Error('快照缺少合法的 dataset 工作表结构');
   }
@@ -131,10 +174,11 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
   if (columns.length === 0) {
     throw new Error('快照 dataset 不包含有效列');
   }
-  const rows: Record<string, string | number | null>[] = ds.rows.map((row: any) => {
+  const rows: Record<string, string | number | null>[] = ds.rows.map((row: unknown) => {
+    const rec = row && typeof row === 'object' ? (row as Record<string, unknown>) : null;
     const clean: Record<string, string | number | null> = {};
     for (const col of columns) {
-      const v = row && typeof row === 'object' ? row[col] : null;
+      const v = rec ? rec[col] : null;
       if (v === null || v === undefined || v === '') {
         clean[col] = null;
       } else if (typeof v === 'number' && Number.isFinite(v)) {
@@ -155,8 +199,8 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
     return valid >= Math.min(2, rows.length);
   });
 
-  const dataset: DataTable = {
-    name: toSafeString(ds.name, 'Imported Snapshot'),
+  return {
+    name: toSafeString(ds.name, fallbackName),
     source: ds.source === 'sample' ? 'sample' : 'upload',
     sheetNames:
       Array.isArray(ds.sheetNames) && ds.sheetNames.length > 0
@@ -168,85 +212,215 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
     rows,
     loadedAt: toSafeString(ds.loadedAt, new Date().toLocaleTimeString('zh-CN', { hour12: false })),
   };
+}
+
+function parseVsmConfig(raw: unknown): VSMConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const cfg = raw as Record<string, unknown>;
+  if (!Array.isArray(cfg.processes) || cfg.processes.length === 0) return undefined;
+
+  const processes: VSMProcessNode[] = cfg.processes.map((item: unknown, idx: number): VSMProcessNode => {
+    const p = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    const flowMode: MaterialFlowMode = p.flowMode === 'pull' ? 'pull' : 'push';
+    return {
+      id: toSafeString(p.id, `p-snap-${idx + 1}`),
+      name: toSafeString(p.name, `Process ${idx + 1}`),
+      cycleTimeSec: Math.max(0, toFiniteNumber(p.cycleTimeSec, 0)),
+      changeoverMin: Math.max(0, toFiniteNumber(p.changeoverMin, 0)),
+      uptimePct: Math.max(1, Math.min(100, toFiniteNumber(p.uptimePct, 100))),
+      fpyPct: Math.max(0, Math.min(100, toFiniteNumber(p.fpyPct, 100))),
+      operators: Math.max(0, toFiniteNumber(p.operators, 1)),
+      wipBefore: Math.max(0, toFiniteNumber(p.wipBefore, 0)),
+      flowMode,
+    };
+  });
+
+  return {
+    name: toSafeString(cfg.name, 'Imported VSM'),
+    supplierName: toSafeString(cfg.supplierName, 'Supplier'),
+    customerName: toSafeString(cfg.customerName, 'Customer'),
+    dailyDemand: Math.max(1, toFiniteNumber(cfg.dailyDemand, 1)),
+    availableSecPerDay: Math.max(60, toFiniteNumber(cfg.availableSecPerDay, 28800)),
+    finishedWip: Math.max(0, toFiniteNumber(cfg.finishedWip, 0)),
+    processes,
+  };
+}
+
+function parseFishbone(raw: unknown): FishboneData | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const fb = raw as Record<string, unknown>;
+  const rawBranches =
+    fb.branches && typeof fb.branches === 'object' ? (fb.branches as Record<string, unknown>) : {};
+  const branches = {} as Record<FishboneBranchKey, string[]>;
+  for (const key of FISHBONE_BRANCH_KEYS) {
+    const arr = rawBranches[key];
+    branches[key] = Array.isArray(arr)
+      ? arr.map((item: unknown) => toSafeString(item).trim()).filter(Boolean)
+      : [];
+  }
+  return {
+    problem: toSafeString(fb.problem, ''),
+    branches,
+  };
+}
+
+function parseEightD(raw: unknown): EightDStep[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  return raw.map((item: unknown, idx: number): EightDStep => {
+    const s = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    const status =
+      s.status === 'done' || s.status === 'in_progress' || s.status === 'pending'
+        ? s.status
+        : 'pending';
+    return {
+      code: toSafeString(s.code, `D${idx + 1}`),
+      titleZh: toSafeString(s.titleZh, `D${idx + 1}`),
+      titleEn: toSafeString(s.titleEn, `D${idx + 1}`),
+      owner: toSafeString(s.owner, ''),
+      status,
+      content: toSafeString(s.content, ''),
+    };
+  });
+}
+
+function parseCleaningLog(raw: unknown): CleaningLogEntry[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  return raw.map((item: unknown, idx: number): CleaningLogEntry => {
+    const entry = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      id: toSafeString(entry.id, `clean-snap-${idx + 1}`),
+      time: toSafeString(entry.time, ''),
+      descZh: toSafeString(entry.descZh, ''),
+      descEn: toSafeString(entry.descEn, ''),
+    };
+  });
+}
+
+/**
+ * Strictly validates and parses an `.akia-web.json` workspace snapshot.
+ */
+export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (!value || typeof value !== 'object') {
+      throw new Error('快照根节点必须为 JSON 对象');
+    }
+    parsed = value as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof Error && err.message === '快照根节点必须为 JSON 对象') {
+      throw err;
+    }
+    throw new Error('快照文件不是有效的 JSON 格式');
+  }
+
+  if (parsed.format !== WORKSPACE_SNAPSHOT_FORMAT) {
+    throw new Error(`不支持的快照类型，期望 format="${WORKSPACE_SNAPSHOT_FORMAT}"`);
+  }
+  if (parsed.schema_version !== WORKSPACE_SNAPSHOT_SCHEMA_VERSION) {
+    throw new Error(`不支持的 schema_version: ${String(parsed.schema_version ?? 'missing')}`);
+  }
+
+  const dataset = parseDataTable(parsed.dataset, 'Imported Snapshot');
+
+  let original_dataset: DataTable | undefined;
+  if (parsed.original_dataset !== undefined) {
+    try {
+      original_dataset = parseDataTable(parsed.original_dataset, dataset.name);
+    } catch {
+      original_dataset = undefined;
+    }
+  }
+
+  const cleaning_log = parseCleaningLog(parsed.cleaning_log);
 
   // Validate OEE resources
   const oee_resources: ResourceRow[] = Array.isArray(parsed.oee_resources)
-    ? parsed.oee_resources.map((r: any, idx: number) => ({
-        id: toSafeString(r?.id, `r-snap-${idx + 1}`),
-        name: toSafeString(r?.name, `EQ-${idx + 1}`),
-        group: toSafeString(r?.group, '默认车间'),
-        shift: toSafeString(r?.shift, '白班'),
-        availableTime: Math.max(0, toFiniteNumber(r?.availableTime, 8)),
-        downtime: Math.max(0, toFiniteNumber(r?.downtime, 0)),
-        idealCycleTime: Math.max(0, toFiniteNumber(r?.idealCycleTime, 20)),
-        totalQty: Math.max(0, toFiniteNumber(r?.totalQty, 0)),
-        goodQty: Math.max(0, toFiniteNumber(r?.goodQty, 0)),
-      }))
+    ? parsed.oee_resources.map((item: unknown, idx: number): ResourceRow => {
+        const r = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        return {
+          id: toSafeString(r.id, `r-snap-${idx + 1}`),
+          name: toSafeString(r.name, `EQ-${idx + 1}`),
+          group: toSafeString(r.group, '默认车间'),
+          shift: toSafeString(r.shift, '白班'),
+          availableTime: Math.max(0, toFiniteNumber(r.availableTime, 8)),
+          downtime: Math.max(0, toFiniteNumber(r.downtime, 0)),
+          idealCycleTime: Math.max(0, toFiniteNumber(r.idealCycleTime, 20)),
+          totalQty: Math.max(0, toFiniteNumber(r.totalQty, 0)),
+          goodQty: Math.max(0, toFiniteNumber(r.goodQty, 0)),
+        };
+      })
     : [];
 
   // Validate line balance processes
   const line_processes: ProcessStep[] = Array.isArray(parsed.line_processes)
-    ? parsed.line_processes.map((p: any, idx: number) => ({
-        processId: toSafeString(p?.processId, `P${idx + 1}`),
-        processName: toSafeString(p?.processName, `工序 ${idx + 1}`),
-        cycleTime: Math.max(0, toFiniteNumber(p?.cycleTime, 0)),
-        predecessors: Array.isArray(p?.predecessors)
-          ? p.predecessors.map((pr: unknown) => toSafeString(pr).trim()).filter(Boolean)
-          : [],
-      }))
+    ? parsed.line_processes.map((item: unknown, idx: number): ProcessStep => {
+        const p = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        return {
+          processId: toSafeString(p.processId, `P${idx + 1}`),
+          processName: toSafeString(p.processName, `工序 ${idx + 1}`),
+          cycleTime: Math.max(0, toFiniteNumber(p.cycleTime, 0)),
+          predecessors: Array.isArray(p.predecessors)
+            ? p.predecessors.map((pr: unknown) => toSafeString(pr).trim()).filter(Boolean)
+            : [],
+        };
+      })
     : [];
 
   // Validate FMEA items
   const fmea_items: FMEAItem[] = Array.isArray(parsed.fmea_items)
-    ? parsed.fmea_items.map((it: any, idx: number) => ({
-        id: toSafeString(it?.id, `fmea-snap-${idx + 1}`),
-        function: toSafeString(it?.function, ''),
-        failureMode: toSafeString(it?.failureMode, ''),
-        effect: toSafeString(it?.effect, ''),
-        severity: Math.max(1, Math.min(10, Math.round(toFiniteNumber(it?.severity, 1)))),
-        cause: toSafeString(it?.cause, ''),
-        occurrence: Math.max(1, Math.min(10, Math.round(toFiniteNumber(it?.occurrence, 1)))),
-        control: toSafeString(it?.control, ''),
-        detection: Math.max(1, Math.min(10, Math.round(toFiniteNumber(it?.detection, 1)))),
-        recommendedAction: toSafeString(it?.recommendedAction, ''),
-        responsible: toSafeString(it?.responsible, ''),
-        actionStatus: toSafeString(it?.actionStatus, ''),
-      }))
+    ? parsed.fmea_items.map((item: unknown, idx: number): FMEAItem => {
+        const it = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        return {
+          id: toSafeString(it.id, `fmea-snap-${idx + 1}`),
+          function: toSafeString(it.function, ''),
+          failureMode: toSafeString(it.failureMode, ''),
+          effect: toSafeString(it.effect, ''),
+          severity: Math.max(1, Math.min(10, Math.round(toFiniteNumber(it.severity, 1)))),
+          cause: toSafeString(it.cause, ''),
+          occurrence: Math.max(1, Math.min(10, Math.round(toFiniteNumber(it.occurrence, 1)))),
+          control: toSafeString(it.control, ''),
+          detection: Math.max(1, Math.min(10, Math.round(toFiniteNumber(it.detection, 1)))),
+          recommendedAction: toSafeString(it.recommendedAction, ''),
+          responsible: toSafeString(it.responsible, ''),
+          actionStatus: toSafeString(it.actionStatus, ''),
+        };
+      })
     : [];
 
-  // Validate control plan rows
+  // Validate control plan rows (fix specLimit key & keep legacy specification fallback)
   const control_plan: ControlPlanRow[] = Array.isArray(parsed.control_plan)
-    ? parsed.control_plan.map((cp: any, idx: number) => ({
-        opNo: toSafeString(cp?.opNo, String((idx + 1) * 10)),
-        processName: toSafeString(cp?.processName, ''),
-        characteristic: toSafeString(cp?.characteristic, ''),
-        specification: toSafeString(cp?.specification, ''),
-        evaluationMethod: toSafeString(cp?.evaluationMethod, ''),
-        sampleSize: toSafeString(cp?.sampleSize, ''),
-        frequency: toSafeString(cp?.frequency, ''),
-        controlMethod: toSafeString(cp?.controlMethod, ''),
-        reactionPlan: toSafeString(cp?.reactionPlan, ''),
-        sourceRpn: Math.max(0, toFiniteNumber(cp?.sourceRpn, 0)),
-      }))
+    ? parsed.control_plan.map((item: unknown, idx: number): ControlPlanRow => {
+        const cp = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+        return {
+          opNo: toSafeString(cp.opNo, String((idx + 1) * 10)),
+          processName: toSafeString(cp.processName, ''),
+          characteristic: toSafeString(cp.characteristic, ''),
+          specLimit: toSafeString(cp.specLimit ?? cp.specification, ''),
+          evaluationMethod: toSafeString(cp.evaluationMethod, ''),
+          sampleSize: toSafeString(cp.sampleSize, ''),
+          frequency: toSafeString(cp.frequency, ''),
+          controlMethod: toSafeString(cp.controlMethod, ''),
+          reactionPlan: toSafeString(cp.reactionPlan, ''),
+          sourceRpn: Math.max(0, toFiniteNumber(cp.sourceRpn, 0)),
+        };
+      })
     : [];
+
+  const vsm_config = parseVsmConfig(parsed.vsm_config);
+  const fishbone = parseFishbone(parsed.fishbone);
+  const eight_d = parseEightD(parsed.eight_d);
 
   let bridge_config: BridgeConfig | undefined;
   if (parsed.bridge_config && typeof parsed.bridge_config === 'object') {
+    const bc = parsed.bridge_config as Record<string, unknown>;
     try {
       bridge_config = {
-        mode: parsed.bridge_config.mode === 'bridge' ? 'bridge' : 'standalone',
-        baseUrl: validateBridgeUrl(
-          toSafeString(parsed.bridge_config.baseUrl, DEFAULT_BRIDGE_CONFIG.baseUrl),
-        ),
-        wsPath: toSafeString(parsed.bridge_config.wsPath, DEFAULT_BRIDGE_CONFIG.wsPath) || '/ws/live',
-        timeoutMs: Math.max(
-          500,
-          Math.min(30000, Math.round(toFiniteNumber(parsed.bridge_config.timeoutMs, 4000))),
-        ),
-        autoFallback:
-          typeof parsed.bridge_config.autoFallback === 'boolean'
-            ? parsed.bridge_config.autoFallback
-            : true,
+        mode: bc.mode === 'bridge' ? 'bridge' : 'standalone',
+        baseUrl: validateBridgeUrl(toSafeString(bc.baseUrl, DEFAULT_BRIDGE_CONFIG.baseUrl)),
+        wsPath: toSafeString(bc.wsPath, DEFAULT_BRIDGE_CONFIG.wsPath) || '/ws/live',
+        timeoutMs: Math.max(500, Math.min(30000, Math.round(toFiniteNumber(bc.timeoutMs, 4000)))),
+        autoFallback: typeof bc.autoFallback === 'boolean' ? bc.autoFallback : true,
       };
     } catch {
       bridge_config = undefined;
@@ -259,10 +433,15 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
     app_version: toSafeString(parsed.app_version, APP_VERSION),
     exported_at: toSafeString(parsed.exported_at, new Date().toISOString()),
     dataset,
+    original_dataset,
+    cleaning_log,
     oee_resources,
     line_processes,
     fmea_items,
     control_plan,
+    vsm_config,
+    fishbone,
+    eight_d,
     bridge_config,
   };
 }

@@ -8,11 +8,11 @@
 
 - **Local-First, Zero-Upload Offline Workbench**: AKIA Desktop remains the full-featured local workstation and hardware acquisition host; `AKIA-web` extends AKIA to browsers, tablets, and shop-floor LAN screens as an offline-ready installable **PWA**, preserving the account-free, local-first philosophy where uploaded Excel/CSV files are parsed strictly in browser memory.
 - **Dual-Mode Execution (Offline Engine + Optional Bridge)**:
-  - **Browser Offline Mode (Default)**: Ships with native TypeScript statistical and engineering engines (`src/analysis/*`) verified by 38 known-value parity unit tests and Service Worker precaching for zero-network operation.
-  - **Local FastAPI Bridge Mode (Optional)**: Routes through a unified client (`src/api/akiaClient.ts`) supporting 12 `/api/v1/*` REST contracts (`schema_version: "1.0"`) and WebSocket live streams to reuse AKIA's Qt-free Python core when connected to a local host.
+  - **Browser Offline Mode (Default)**: Ships with native TypeScript statistical and engineering engines (`src/analysis/*`) verified by 47 regression unit tests and Service Worker precaching for zero-network operation.
+  - **Local FastAPI Bridge Mode (Optional)**: Routes through a unified client (`src/api/akiaClient.ts`) supporting 12 `/api/v1/*` REST contracts (`schema_version: "1.0"`) and WebSocket live streams, plus compatibility with `AKIA-local` v4.9.x live dashboard protocols (`Authorization: Bearer` auth, `/api/devices`, `/api/plant`, `/api/history`, `/api/downtime`, and `/ws/stream` batch frames).
 - **Clear Host Boundary**: Serial / OPC-UA / Modbus / CMM acquisition daemons, OS keyrings, and native MCP stdio services stay on the AKIA local host; `AKIA-web` focuses on cross-device interactive analysis, shop-floor LAN dashboards, and web-native workflows.
 
-## Built-In Capabilities & 20 Workbench Views (Phases 1–5 · Baseline v4.7.0)
+## Built-In Capabilities & 20 Workbench Views (Phases 1–6 · Baseline v4.8.0)
 
 | Domain | Included Views | Core Capabilities & Web-Native Highlights |
 | :--- | :--- | :--- |

@@ -25,18 +25,14 @@ import {
   imputeMissingColumn,
   removeOutlierRows,
   updateCellValue,
+  type CleaningLogEntry,
 } from '../analysis/dataExplorer';
 import type { ResolvedTheme } from '../hooks/useTheme';
 import type { AnomalyHandoffPayload } from '../lib/anomalyHandoff';
 import type { DataTable } from '../lib/dataLoader';
 import { BoxplotCanvas, CorrelationHeatmapCanvas } from './DataExplorerCharts';
 
-export interface CleaningLogEntry {
-  id: string;
-  time: string;
-  descZh: string;
-  descEn: string;
-}
+export type { CleaningLogEntry };
 
 interface DataExplorerTabProps {
   table: DataTable;

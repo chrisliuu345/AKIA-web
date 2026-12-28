@@ -36,3 +36,10 @@
 - **深/浅/跟随系统热切换、浅色统计图表与 PWA 离线安装**：新增三态面板风格热切换（深色 / 浅色 / 跟随系统）及全站 12 类统计图表浅色底高对比度自适应重绘、`vite-plugin-pwa` 离线缓存与合规多尺寸 PNG 图标、应用内安装按钮与 iOS 安装引导弹窗、离线状态横幅，以及 Rollup 依赖分包优化静态 Release 包体验。
 - **架构与演进页、契约沙盒与双语文档同步**：将“架构与演进”页、Web 孪生迁移矩阵与 API 契约沙盒同步更新至 Phase 1–5 实际架构与 12 个实时联调端点，并同步更新中英文 README、路线图与 `phase5.test.ts` 已知值测试。
 
+## Phase 6 — Phase 5 闭环补全、AKIA-local v4.9 实时流协议对齐与工程加固（已完成 · v4.8.0）
+
+- **跨端工作区快照完整化与类型加固**：向后兼容扩展 `.akia-web.json`（`schema_version: "1.0"`），持久化原始数据表 `original_dataset`、清洗日志 `cleaning_log`、`vsm_config`、6M `fishbone` 与 `eight_d` 进度；修复 `ControlPlanRow.specLimit` 字段解析缺失问题并保留旧快照 `specification` 兼容回退。
+- **动态规格限与 Dashboard/报告闭环**：新增 `inferDefaultSpecLimits` 按量纲自动推导自定义数据集默认规格限（示例数据保留精密轴套基准）；在 Dashboard 新增 VSM PCE % 与 8D 闭环进度卡片及智能诊断，并在 HTML/PDF 与多表 `.xlsx` 报告中补充 VSM 工序表及 8D/6M 鱼骨图章节（全量 XSS 转义）；统一消除硬编码版本号。
+- **对齐 `AKIA-local` v4.9.x 实时看板协议**：鉴权头同时发送 `Authorization: Bearer` 与 `X-AKIA-Token`；健康探测兼容 `/api/devices` 与 HTTP 401 诊断；WebSocket 支持 `/ws/stream` 批量帧（`{"type":"batch","samples":[...]}`）及 `1008`/`1013` 关闭码识别，并在配置弹窗提供 `/ws/live` 与 `/ws/stream` 一键预设；实时看板支持 `/api/plant` 与 `/api/history` 初始化及 `/api/downtime` 停机同步。
+- **工程基础设施与 CI 加固**：补充 `package-lock.json` 与 GitHub Actions CI（`tsc --noEmit`、`lint`、`test`、`build`、`release:static`），新增 `src/analysis/__tests__/phase6.test.ts` 回归测试并同步双语文档至 `v4.8.0`。
+

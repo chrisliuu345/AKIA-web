@@ -96,6 +96,50 @@ function round(v: number, digits: number): number {
   return Math.round(v * p) / p;
 }
 
+export interface InferredSpecLimits {
+  usl: number;
+  lsl: number;
+  target: number;
+}
+
+/**
+ * Infers sensible reference specification limits for capability analysis.
+ * Preserves the built-in precision bushing defaults (9.6 / 10.0 / 10.4) when
+ * analyzing the sample dataset, and falls back to mean ± 3.5σ otherwise.
+ */
+export function inferDefaultSpecLimits(
+  rawValues: number[],
+  preferSampleDefaults = false,
+): InferredSpecLimits {
+  const data = rawValues.filter((v) => Number.isFinite(v));
+  if (data.length === 0) {
+    return { usl: 10.4, lsl: 9.6, target: 10.0 };
+  }
+  const n = data.length;
+  const mean = data.reduce((a, b) => a + b, 0) / n;
+  const std =
+    n >= 2
+      ? Math.sqrt(data.reduce((acc, v) => acc + (v - mean) ** 2, 0) / (n - 1))
+      : 0;
+
+  if (preferSampleDefaults && mean >= 9.6 && mean <= 10.4 && std < 0.5) {
+    return { usl: 10.4, lsl: 9.6, target: 10.0 };
+  }
+
+  const halfSpread = std > 0 ? 3.5 * std : Math.max(1, Math.abs(mean) * 0.05);
+  const digits =
+    halfSpread < 0.01 ? 5 : halfSpread < 0.1 ? 4 : halfSpread < 1 ? 3 : halfSpread < 10 ? 2 : 1;
+  const target = round(mean, digits);
+  let usl = round(mean + halfSpread, digits);
+  let lsl = round(mean - halfSpread, digits);
+  if (usl <= lsl) {
+    const eps = 10 ** -digits;
+    usl = round(mean + eps, digits);
+    lsl = round(mean - eps, digits);
+  }
+  return { usl, lsl, target };
+}
+
 export function analyzeNormalCapability(
   rawValues: number[],
   usl: number | null,
