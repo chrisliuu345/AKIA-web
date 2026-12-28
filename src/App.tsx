@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cpu, Download, FileSpreadsheet, Lock, Monitor, Server, Upload } from 'lucide-react';
 import type * as XLSX from 'xlsx';
-import { analyzeNormalCapability, type CapabilityResult } from './analysis/capability';
+import {
+  analyzeNormalCapability,
+  inferDefaultSpecLimits,
+  type CapabilityResult,
+} from './analysis/capability';
 import { cloneDataTable } from './analysis/dataExplorer';
 import {
   createDefaultFmea,
@@ -385,7 +389,8 @@ export default function App() {
     if (vals.length >= 2) {
       try {
         setSpcResult(analyzeSPC(vals, 'I-MR', 5));
-        setCapResult(analyzeNormalCapability(vals, 10.4, 9.6, 10.0, 5));
+        const spec = inferDefaultSpecLimits(vals, table.source === 'sample');
+        setCapResult(analyzeNormalCapability(vals, spec.usl, spec.lsl, spec.target, 5));
       } catch {
         // Ignore if uploaded sheet doesn't match default limits
       }
@@ -442,10 +447,15 @@ export default function App() {
   const handleExportSnapshot = () => {
     const filename = downloadWorkspaceSnapshot({
       table,
+      originalTable,
+      cleaningLog,
       oeeResources,
       lineProcesses,
       fmeaItems,
       controlPlan,
+      vsmConfig,
+      fishbone,
+      eightD,
       bridgeConfig,
     });
     showToast(
@@ -458,11 +468,16 @@ export default function App() {
       const text = await file.text();
       const snap = parseWorkspaceSnapshot(text);
       setWorkbook(null);
-      replaceActiveDataset(snap.dataset);
+      setOriginalTable(cloneDataTable(snap.original_dataset ?? snap.dataset));
+      setTable(cloneDataTable(snap.dataset));
+      setCleaningLog(snap.cleaning_log ?? []);
       if (snap.oee_resources.length > 0) setOeeResources(snap.oee_resources);
       if (snap.line_processes.length > 0) setLineProcesses(snap.line_processes);
       if (snap.fmea_items.length > 0) setFmeaItems(snap.fmea_items);
       if (snap.control_plan.length > 0) setControlPlan(snap.control_plan);
+      if (snap.vsm_config) setVsmConfig(snap.vsm_config);
+      if (snap.fishbone) setFishbone(snap.fishbone);
+      if (snap.eight_d && snap.eight_d.length > 0) setEightD(snap.eight_d);
       if (snap.bridge_config) {
         setBridgeConfig(snap.bridge_config);
         saveBridgeConfig(snap.bridge_config);
@@ -885,6 +900,10 @@ export default function App() {
               lineProcesses={lineProcesses}
               fmeaItems={fmeaItems}
               controlPlan={controlPlan}
+              vsmConfig={vsmConfig}
+              eightD={eightD}
+              fishbone={fishbone}
+              cleaningLog={cleaningLog}
               onNavigate={setActiveTab}
               onNotify={showToast}
               lang={lang}

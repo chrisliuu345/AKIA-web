@@ -235,6 +235,30 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
                   placeholder="/ws/live"
                   className="w-full rounded-lg border border-[#333333] bg-[#101010] px-3 py-1.5 font-mono text-xs text-[#EDEDED] focus:border-[#4F73DC] focus:outline-none"
                 />
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setWsPath('/ws/live')}
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                      wsPath.trim() === '/ws/live'
+                        ? 'border-[#4F73DC]/70 bg-[#1E2436] text-[#8EABEA]'
+                        : 'border-[#333333] bg-[#141414] text-[#737373] hover:text-[#EDEDED]'
+                    }`}
+                  >
+                    /ws/live ({lang === 'zh' ? '通用桥接' : 'Generic'})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWsPath('/ws/stream')}
+                    className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${
+                      wsPath.trim() === '/ws/stream'
+                        ? 'border-[#3E9B68]/70 bg-[#1B2922] text-[#3E9B68]'
+                        : 'border-[#333333] bg-[#141414] text-[#737373] hover:text-[#EDEDED]'
+                    }`}
+                  >
+                    /ws/stream (AKIA-local)
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="mb-1 flex items-center gap-1 text-xs text-[#A3A3A3]">
@@ -261,6 +285,11 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
                     {showToken ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   </button>
                 </div>
+                <p className="mt-1 text-[10px] text-[#737373]">
+                  {lang === 'zh'
+                    ? '同时发送 Bearer 与 X-AKIA-Token；仅存 sessionStorage，不写入快照'
+                    : 'Sends Bearer & X-AKIA-Token; sessionStorage only, never exported'}
+                </p>
               </div>
             </div>
 
@@ -331,8 +360,8 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
               </div>
               <div className="mt-0.5 text-[11px] text-[#737373]">
                 {lang === 'zh'
-                  ? '打包数据表、OEE 台账、线平衡工序、FMEA 与控制计划，便于与本地桌面端流转。'
-                  : 'Bundle dataset, OEE ledger, line processes, FMEA & Control Plan for portable exchange.'}
+                  ? '打包数据表、清洗历史、OEE、线平衡、FMEA/控制计划、VSM、鱼骨图与 8D 进度，便于跨端流转。'
+                  : 'Bundle dataset, cleaning history, OEE, line balance, FMEA/CP, VSM, Fishbone & 8D for portable exchange.'}
               </div>
             </div>
             <div className="flex items-center gap-2">

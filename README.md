@@ -8,11 +8,11 @@
 
 - **本地优先、零上传离线运行**：AKIA 桌面端继续作为完整的本地工作站与硬件/串口采集宿主；`AKIA-web` 面向浏览器、平板与车间局域网，提供免安装、可断网运行的 **PWA 交互工作台**，延续“无账号、本地优先”的开源原则，导入的 Excel/CSV 表格仅在浏览器内存本地解析。
 - **双模式运行架构（离线引擎 + 可选桥接）**：
-  - **纯浏览器离线模式（默认）**：内置 TypeScript 统计与工程计算引擎（`src/analysis/*`），通过 38 项已知值回归单测保障数值准确度，配合 Service Worker 预缓存实现断网即用。
-  - **本地 FastAPI 桥接模式（可选）**：统一通过 `src/api/akiaClient.ts` 对接 12 组 `/api/v1/*` REST 契约（`schema_version: "1.0"`）与 WebSocket 实时事件流，按需复用 AKIA 本地无 Qt Python 引擎。
+  - **纯浏览器离线模式（默认）**：内置 TypeScript 统计与工程计算引擎（`src/analysis/*`），通过 47 项回归单测保障数值与协议准确度，配合 Service Worker 预缓存实现断网即用。
+  - **本地 FastAPI 桥接模式（可选）**：统一通过 `src/api/akiaClient.ts` 对接 12 组 `/api/v1/*` REST 契约（`schema_version: "1.0"`）与 WebSocket 实时事件流，并兼容 `AKIA-local` v4.9.x 实时看板协议（`Authorization: Bearer` 鉴权、`/api/devices`、`/api/plant`、`/api/history`、`/api/downtime` 与 `/ws/stream` 批量帧）。
 - **清晰宿主边界**：底层串口 / OPC-UA / Modbus / CMM 硬件采集守护进程、操作系统钥匙串与原生 MCP stdio 服务仍归属 AKIA 本地宿主；`AKIA-web` 专注于跨设备交互分析、局域网实时看板与 Web 原生协作体验。
 
-## 内置能力与 20 个工作台视图（Phase 1–5 完整能力 · 基线 v4.7.0）
+## 内置能力与 20 个工作台视图（Phase 1–6 完整能力 · 基线 v4.8.0）
 
 | 领域分类 | 内置工作台模块 | 核心能力与 Web 原生特色 |
 | :--- | :--- | :--- |

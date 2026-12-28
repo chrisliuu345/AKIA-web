@@ -45,12 +45,62 @@ export function deriveWebSocketUrl(baseUrl: string, wsPath = '/ws/live'): string
   return `${wsProto}//${parsed.host}${basePath}${cleanPath}`;
 }
 
-/**
- * Validates and normalizes an incoming WebSocket message from AKIA server/app.py.
- * Returns null if the message is a heartbeat, unknown type, or fails validation.
- */
-export function parseLiveTelemetryEvent(raw: unknown): LiveTelemetryEvent | null {
-  let payload: any = raw;
+function parseSampleObject(payload: Record<string, unknown>): LiveSampleEvent | null {
+  const rawVal = payload.value ?? payload.v;
+  if (rawVal === null || rawVal === undefined || rawVal === '') return null;
+  const val = Number(rawVal);
+  if (!Number.isFinite(val)) return null;
+
+  const rawDevice = payload.device ?? payload.dev;
+  const rawChannel = payload.channel ?? payload.ch;
+  const device = typeof rawDevice === 'string' && rawDevice.trim() ? rawDevice.trim() : undefined;
+  const channel =
+    typeof rawChannel === 'string' && rawChannel.trim() ? rawChannel.trim() : undefined;
+
+  const rawId =
+    typeof payload.channel_id === 'string' && payload.channel_id.trim()
+      ? payload.channel_id.trim()
+      : typeof payload.channelId === 'string' && payload.channelId.trim()
+        ? payload.channelId.trim()
+        : device && channel
+          ? `${device}:${channel}`
+          : '';
+
+  if (!rawId) return null;
+
+  const tsRaw = Number(payload.timestamp ?? payload.t);
+  const timestamp = Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : Math.floor(Date.now() / 1000);
+  const usl =
+    payload.usl !== undefined && payload.usl !== null && Number.isFinite(Number(payload.usl))
+      ? Number(payload.usl)
+      : undefined;
+  const lsl =
+    payload.lsl !== undefined && payload.lsl !== null && Number.isFinite(Number(payload.lsl))
+      ? Number(payload.lsl)
+      : undefined;
+
+  const lineId =
+    typeof payload.line_id === 'string' && payload.line_id.trim()
+      ? payload.line_id.trim()
+      : typeof payload.lineId === 'string' && payload.lineId.trim()
+        ? payload.lineId.trim()
+        : undefined;
+
+  return {
+    type: 'sample',
+    channelId: rawId,
+    device,
+    channel,
+    lineId,
+    value: val,
+    timestamp,
+    usl,
+    lsl,
+  };
+}
+
+function decodePayload(raw: unknown): Record<string, unknown> | null {
+  let payload: unknown = raw;
   if (typeof raw === 'string') {
     try {
       payload = JSON.parse(raw);
@@ -58,43 +108,24 @@ export function parseLiveTelemetryEvent(raw: unknown): LiveTelemetryEvent | null
       return null;
     }
   }
-  if (!payload || typeof payload !== 'object') return null;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  return payload as Record<string, unknown>;
+}
+
+/**
+ * Validates and normalizes a single incoming WebSocket message.
+ * Accepts both generic bridge fields (device/channel/value/timestamp) and
+ * AKIA-local compact aliases (dev/ch/v/t).
+ * Returns null if the message is a heartbeat, batch frame, unknown type, or fails validation.
+ */
+export function parseLiveTelemetryEvent(raw: unknown): LiveTelemetryEvent | null {
+  const payload = decodePayload(raw);
+  if (!payload) return null;
 
   const eventType = String(payload.type ?? payload.event ?? '').toLowerCase();
 
   if (eventType === 'sample' || eventType === 'measurement' || eventType === 'spc_point') {
-    const val = Number(payload.value ?? payload.v);
-    if (!Number.isFinite(val)) return null;
-
-    const device = typeof payload.device === 'string' ? payload.device.trim() : undefined;
-    const channel = typeof payload.channel === 'string' ? payload.channel.trim() : undefined;
-    const rawId =
-      typeof payload.channel_id === 'string'
-        ? payload.channel_id
-        : typeof payload.channelId === 'string'
-          ? payload.channelId
-          : device && channel
-            ? `${device}:${channel}`
-            : '';
-
-    if (!rawId) return null;
-
-    const tsRaw = Number(payload.timestamp ?? payload.t);
-    const timestamp = Number.isFinite(tsRaw) && tsRaw > 0 ? tsRaw : Math.floor(Date.now() / 1000);
-    const usl = payload.usl !== undefined && Number.isFinite(Number(payload.usl)) ? Number(payload.usl) : undefined;
-    const lsl = payload.lsl !== undefined && Number.isFinite(Number(payload.lsl)) ? Number(payload.lsl) : undefined;
-
-    return {
-      type: 'sample',
-      channelId: rawId,
-      device,
-      channel,
-      lineId: typeof payload.line_id === 'string' ? payload.line_id : typeof payload.lineId === 'string' ? payload.lineId : undefined,
-      value: val,
-      timestamp,
-      usl,
-      lsl,
-    };
+    return parseSampleObject(payload);
   }
 
   if (eventType === 'downtime' || eventType === 'line_status') {
@@ -128,14 +159,38 @@ export function parseLiveTelemetryEvent(raw: unknown): LiveTelemetryEvent | null
   return null;
 }
 
+/**
+ * Parses either an AKIA-local `/ws/stream` batch frame
+ * (`{ type: 'batch', samples: [{ dev, ch, t, v }] }`) or a single telemetry event.
+ */
+export function parseLiveTelemetryEvents(raw: unknown): LiveTelemetryEvent[] {
+  const payload = decodePayload(raw);
+  if (!payload) return [];
+
+  const eventType = String(payload.type ?? payload.event ?? '').toLowerCase();
+  if (eventType === 'batch' && Array.isArray(payload.samples)) {
+    const out: LiveTelemetryEvent[] = [];
+    for (const item of payload.samples) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const sample = parseSampleObject(item as Record<string, unknown>);
+      if (sample) out.push(sample);
+    }
+    return out;
+  }
+
+  const single = parseLiveTelemetryEvent(payload);
+  return single ? [single] : [];
+}
+
 export interface LiveStreamClientCallbacks {
   onStatus: (status: LiveConnectionStatus, detail?: string) => void;
   onEvent: (event: LiveTelemetryEvent) => void;
 }
 
 /**
- * Lightweight WebSocket client with bounded exponential backoff reconnection
- * and optional session-scoped LAN token handshake.
+ * Lightweight WebSocket client with bounded exponential backoff reconnection,
+ * AKIA-local batch frame support, explicit 1008/1013 close handling, and
+ * optional session-scoped LAN token handshake.
  */
 export class LiveTelemetryClient {
   private ws: WebSocket | null = null;
@@ -219,9 +274,9 @@ export class LiveTelemetryClient {
       };
 
       ws.onmessage = (msg) => {
-        const parsed = parseLiveTelemetryEvent(msg.data);
-        if (parsed) {
-          this.callbacks.onEvent(parsed);
+        const events = parseLiveTelemetryEvents(msg.data);
+        for (const ev of events) {
+          this.callbacks.onEvent(ev);
         }
       };
 
@@ -229,10 +284,21 @@ export class LiveTelemetryClient {
         clearTimeout(connectTimeout);
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         clearTimeout(connectTimeout);
         this.ws = null;
         if (this.closedByUser) return;
+
+        if (ev?.code === 1008) {
+          this.attempts = this.maxReconnectAttempts;
+          this.callbacks.onStatus('fallback', `WS 1008: Auth or Origin rejected (${url})`);
+          return;
+        }
+        if (ev?.code === 1013) {
+          this.attempts = this.maxReconnectAttempts;
+          this.callbacks.onStatus('fallback', `WS 1013: Server client limit reached (${url})`);
+          return;
+        }
 
         this.attempts += 1;
         if (this.attempts <= this.maxReconnectAttempts) {

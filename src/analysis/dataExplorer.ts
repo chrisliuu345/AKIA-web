@@ -53,6 +53,13 @@ export interface CleaningActionResult {
   descriptionEn: string;
 }
 
+export interface CleaningLogEntry {
+  id: string;
+  time: string;
+  descZh: string;
+  descEn: string;
+}
+
 /**
  * Linear interpolation percentile (R-7 / NumPy / pandas default).
  */

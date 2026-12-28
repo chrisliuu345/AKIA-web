@@ -176,7 +176,9 @@ function buildBridgeHeaders(config: BridgeConfig, withJsonContent = false): Reco
     headers['Content-Type'] = 'application/json';
   }
   if (config.accessToken?.trim()) {
-    headers['X-AKIA-Token'] = config.accessToken.trim();
+    const token = config.accessToken.trim();
+    headers['Authorization'] = `Bearer ${token}`;
+    headers['X-AKIA-Token'] = token;
   }
   return headers;
 }
@@ -221,7 +223,7 @@ export async function probeBridgeHealth(config: BridgeConfig): Promise<BridgeHea
     };
   }
 
-  const paths = ['/api/v1/health', '/health'];
+  const paths = ['/api/v1/health', '/health', '/api/devices'];
   let lastError = '无法连接到本地 FastAPI 桥接服务';
 
   for (const path of paths) {
@@ -233,6 +235,17 @@ export async function probeBridgeHealth(config: BridgeConfig): Promise<BridgeHea
       );
       const latencyMs = Number((performance.now() - start).toFixed(1));
       if (res.ok) {
+        if (path === '/api/devices') {
+          const topicsCount = Array.isArray(res.body?.topics) ? res.body.topics.length : 0;
+          return {
+            reachable: true,
+            latencyMs,
+            version: 'AKIA-local Live',
+            schemaVersion: '1.0',
+            detail: `HTTP ${res.status} (/api/devices · ${topicsCount} topics)`,
+            checkedAt,
+          };
+        }
         return {
           reachable: true,
           latencyMs,
@@ -241,6 +254,10 @@ export async function probeBridgeHealth(config: BridgeConfig): Promise<BridgeHea
           detail: `HTTP ${res.status} (${path})`,
           checkedAt,
         };
+      }
+      if (res.status === 401) {
+        lastError = 'HTTP 401 — 访问令牌无效或缺失 (Authorization: Bearer)';
+        break;
       }
       if (res.status !== 404) {
         lastError = `HTTP ${res.status} (${path})`;
@@ -849,3 +866,138 @@ export async function runSmedContract(
     },
   );
 }
+
+// ---------------------------------------------------------------------------
+// AKIA-local v4.9.x Live Dashboard REST Compatibility Helpers
+// ---------------------------------------------------------------------------
+
+export interface LivePlantStation {
+  name: string;
+  device: string;
+  channels: string[];
+  status?: 'green' | 'yellow' | 'red';
+  online?: boolean;
+  alert?: boolean;
+  specs?: Record<string, { usl?: number | null; lsl?: number | null }>;
+  ideal_cycle_time_s?: number;
+}
+
+export interface LivePlantLine {
+  name: string;
+  stations: LivePlantStation[];
+  unit_cost?: number;
+  scrap_cost?: number;
+  downtime_cost_per_min?: number;
+  shift?: string;
+}
+
+export interface LivePlantResponse {
+  lines: LivePlantLine[];
+  downtime_reason_codes?: string[];
+}
+
+export interface LiveHistoryPoint {
+  t: number;
+  ch?: string;
+  v: number;
+}
+
+export async function fetchLivePlantTopology(
+  config: BridgeConfig,
+): Promise<LivePlantResponse | null> {
+  try {
+    const baseUrl = validateBridgeUrl(config.baseUrl);
+    const res = await fetchJsonWithTimeout(
+      `${baseUrl}/api/plant`,
+      { method: 'GET', headers: buildBridgeHeaders(config) },
+      config.timeoutMs,
+    );
+    if (!res.ok || !res.body || !Array.isArray(res.body.lines)) {
+      return null;
+    }
+    return {
+      lines: res.body.lines as LivePlantLine[],
+      downtime_reason_codes: Array.isArray(res.body.downtime_reason_codes)
+        ? res.body.downtime_reason_codes.map((r: unknown) => String(r)).filter(Boolean)
+        : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLiveChannelHistory(
+  config: BridgeConfig,
+  device: string,
+  channel?: string,
+  limit = 60,
+): Promise<LiveHistoryPoint[]> {
+  try {
+    const baseUrl = validateBridgeUrl(config.baseUrl);
+    const params = new URLSearchParams({
+      device,
+      limit: String(Math.max(1, Math.min(500, Math.round(limit)))),
+    });
+    if (channel) params.set('channel', channel);
+    const res = await fetchJsonWithTimeout(
+      `${baseUrl}/api/history?${params.toString()}`,
+      { method: 'GET', headers: buildBridgeHeaders(config) },
+      config.timeoutMs,
+    );
+    if (!res.ok || !res.body || !Array.isArray(res.body.samples)) {
+      return [];
+    }
+    const out: LiveHistoryPoint[] = [];
+    for (const row of res.body.samples) {
+      const t = Number(row?.t ?? row?.timestamp);
+      const v = Number(row?.v ?? row?.value);
+      if (Number.isFinite(t) && Number.isFinite(v)) {
+        out.push({
+          t,
+          ch: typeof row?.ch === 'string' ? row.ch : undefined,
+          v,
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function postLiveDowntimeAction(
+  config: BridgeConfig,
+  payload: {
+    line: string;
+    action: 'start' | 'end';
+    reason?: string;
+    device?: string;
+  },
+): Promise<{ ok: boolean; error?: string; detail?: any }> {
+  try {
+    const baseUrl = validateBridgeUrl(config.baseUrl);
+    const res = await fetchJsonWithTimeout(
+      `${baseUrl}/api/downtime`,
+      {
+        method: 'POST',
+        headers: buildBridgeHeaders(config, true),
+        body: JSON.stringify(payload),
+      },
+      config.timeoutMs,
+    );
+    if (res.ok && res.body?.ok !== false) {
+      return { ok: true, detail: res.body };
+    }
+    return {
+      ok: false,
+      error: String(res.body?.error ?? `HTTP ${res.status}`),
+      detail: res.body,
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message ?? 'Failed to reach /api/downtime',
+    };
+  }
+}
+
