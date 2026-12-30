@@ -11,6 +11,7 @@ import {
   Gauge,
   GitBranch,
   Home,
+  Layers,
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
@@ -36,6 +37,7 @@ export type TabKey =
   | 'spc'
   | 'capability'
   | 'aql'
+  | 'lot_closure'
   | 'oee'
   | 'line_balance'
   | 'ie_extended'
@@ -100,6 +102,7 @@ const CATEGORIES: NavCategory[] = [
       { key: 'spc', labelZh: 'SPC 控制图', labelEn: 'SPC Charts', icon: <Activity className="h-3.5 w-3.5" /> },
       { key: 'capability', labelZh: '过程能力', labelEn: 'Capability', icon: <BarChart3 className="h-3.5 w-3.5" /> },
       { key: 'aql', labelZh: 'AQL 抽样检验', labelEn: 'AQL Sampling', icon: <CheckSquare className="h-3.5 w-3.5" /> },
+      { key: 'lot_closure', labelZh: '批次闭环', labelEn: 'Lot Closure', icon: <Layers className="h-3.5 w-3.5" /> },
     ],
   },
   {

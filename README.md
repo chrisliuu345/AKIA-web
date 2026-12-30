@@ -8,20 +8,20 @@
 
 - **本地优先、零上传离线运行**：AKIA 桌面端继续作为完整的本地工作站与硬件/串口采集宿主；`AKIA-web` 面向浏览器、平板与车间局域网，提供免安装、可断网运行的 **PWA 交互工作台**，延续“无账号、本地优先”的开源原则，导入的 Excel/CSV 表格仅在浏览器内存本地解析。
 - **双模式运行架构（离线引擎 + 可选桥接）**：
-  - **纯浏览器离线模式（默认）**：内置 TypeScript 统计与工程计算引擎（`src/analysis/*`），通过 47 项回归单测保障数值与协议准确度，配合 Service Worker 预缓存实现断网即用。
+  - **纯浏览器离线模式（默认）**：内置 TypeScript 统计与工程计算引擎（`src/analysis/*`），通过 54 项回归单测保障数值与协议准确度，配合 Service Worker 预缓存与按页签 `React.lazy` 分包实现极速断网即用。
   - **本地 FastAPI 桥接模式（可选）**：统一通过 `src/api/akiaClient.ts` 对接 12 组 `/api/v1/*` REST 契约（`schema_version: "1.0"`）与 WebSocket 实时事件流，并兼容 `AKIA-local` v4.9.x 实时看板协议（`Authorization: Bearer` 鉴权、`/api/devices`、`/api/plant`、`/api/history`、`/api/downtime` 与 `/ws/stream` 批量帧）。
 - **清晰宿主边界**：底层串口 / OPC-UA / Modbus / CMM 硬件采集守护进程、操作系统钥匙串与原生 MCP stdio 服务仍归属 AKIA 本地宿主；`AKIA-web` 专注于跨设备交互分析、局域网实时看板与 Web 原生协作体验。
 
-## 内置能力与 20 个工作台视图（Phase 1–6 完整能力 · 基线 v4.8.0）
+## 内置能力与 21 个工作台视图（Phase 1–7 完整能力 · 基线 v4.9.0）
 
 | 领域分类 | 内置工作台模块 | 核心能力与 Web 原生特色 |
 | :--- | :--- | :--- |
 | **数据清洗与探索** | **Data Explorer（Web 原生）** | 在线双击编辑单元格、排序筛选、均值/中位数缺失填充、1.5×IQR / `\|Z\|>3` 离群剔除、多数值列箱线图与对称 Pearson 相关性热力图；清洗结果实时生效全站并支持**一键还原原始数据**与审计日志 |
-| **质量分析工具** | **SPC 控制图** · **过程能力** · **AQL 抽样检验** | I-MR / XBar-R / XBar-S 与 Nelson 八大判异；Cp/Cpk/Pp/Ppk/Cpm、PPM、Jarque-Bera 正态检验与防重叠直方图；ISO 2859-1 / GB/T 2828.1 字码查表、箭头重定向与精确二项 OC 曲线 |
-| **IE 精益工具包** | **OEE 分析** · **生产线平衡** · **工时 / SMED** · **VSM 价值流图（Web 原生）** | 分组/班次加权 OEE 与时间损失分解；LPT + 前置约束自动排线与山积图对比；标准工时/UPPH/定员与 SMED 换模仿真；可点击 VSM 画布、WIP 库存三角、Lead Time/VA 阶梯、PCE %、瓶颈预警与 PNG/JSON 导出 |
-| **工程与质量闭环** | **FMEA** · **控制计划** · **帕累托 / 6M 鱼骨图 / 8D** | PFMEA/DFMEA 实时 RPN 与一键生成控制计划；80/20 排列图、6M 因果鱼骨图与 D1–D8 闭环追踪；支持从 **SPC / 过程能力 / Data Explorer 异常一键带入 8D 与鱼骨图** |
-| **高级统计套件** | **MSA** · **假设检验** · **回归分析** · **可靠性 Weibull** · **DOE 实验设计** | 交叉双因素 ANOVA Gage R&R 与属性 Cohen's κ；单/双样本 t 与单因素 ANOVA；线性/二次 OLS 与残差诊断；2 参数 Weibull / MTBF / B10 生存曲线；`2²`/`2³` 全因子正交矩阵与效应帕累托 |
-| **看板、报告与演进** | **实时 SPC 监控** · **Dashboard 汇总** · **架构与演进** · **欢迎首页** | 产线工位拓扑、WebSocket 实时流、车间大屏 Kiosk / 只读分享；浏览器直出 A4 PDF、防 XSS HTML、多表 `.xlsx`、CSV 与 `.akia-web.json` 跨端快照；Phase 1–5 架构演进、迁移矩阵与 12 组 API 契约沙盒 |
+| **质量分析工具** | **SPC 控制图** · **过程能力** · **AQL 抽样检验** · **批次闭环** | I-MR / XBar-R / XBar-S 与 Nelson 八大判异；Cp/Cpk/Pp/Ppk/Cpm、PPM、Jarque-Bera 正态检验与防重叠直方图；ISO 2859-1 / GB/T 2828.1 抽样与批次判定写入；可配置 **MSA 量具门禁** 与批次/班次综合放行视图 |
+| **IE 精益工具包** | **OEE 分析** · **生产线平衡** · **工时 / SMED** · **VSM 价值流图（Web 原生）** | 分组/班次加权 OEE 与时间损失分解；LPT + 前置约束自动排线与改善基线对比；标准工时/UPPH/定员一键推送至线平衡与 SMED 换模仿真；可点击 VSM 画布、WIP 库存三角、Lead Time/VA 阶梯、PCE %、瓶颈预警与 PNG/JSON 导出 |
+| **工程与质量闭环** | **FMEA** · **控制计划** · **帕累托 / 6M 鱼骨图 / 8D** | PFMEA/DFMEA 实时 RPN、一键生成控制计划并绑定质量特性/量具状态；80/20 排列图、6M 因果鱼骨图与 D1–D8 闭环追踪；支持从 **SPC / 过程能力 / Data Explorer / 批次闭环异常一键带入 8D** |
+| **高级统计套件** | **MSA** · **假设检验** · **回归分析** · **可靠性 Weibull** · **DOE 实验设计** | 交叉双因素 ANOVA Gage R&R（可一键绑定至质量特性）与属性 Cohen's κ；单/双样本 t 与单因素 ANOVA；线性/二次 OLS 与残差诊断；2 参数 Weibull / MTBF / B10 生存曲线；`2²`/`2³` 全因子正交矩阵与效应帕累托 |
+| **看板、报告与演进** | **实时 SPC 监控** · **Dashboard 汇总** · **架构与演进** · **欢迎首页** | 产线工位拓扑、WebSocket 实时流、车间大屏 Kiosk / 只读分享；浏览器直出 A4 PDF、防 XSS HTML、多表 `.xlsx`、CSV 与 `.akia-web.json` 跨端快照；Phase 1–7 架构演进、迁移矩阵与 12 组 API 契约沙盒 |
 
 ### 交互体验与离线便携特性
 

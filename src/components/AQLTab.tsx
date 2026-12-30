@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Info, ShieldCheck, XCircle } from 'lucide-react';
+import type { LotAqlRecord } from '../analysis/qualityClosure';
 import {
   AQL_STANDARD_VALUES,
   type AQLInspectionLevel,
@@ -13,20 +14,35 @@ import { OCCurveCanvas } from './QualityIECharts';
 
 interface AQLTabProps {
   bridgeConfig: BridgeConfig;
+  availableLots?: string[];
+  onRecordLotAql?: (record: LotAqlRecord) => void;
   lang: 'zh' | 'en';
   onHistoryRecord?: (label: string, summary: string) => void;
 }
 
 const LEVELS: AQLInspectionLevel[] = ['S-1', 'S-2', 'S-3', 'S-4', 'I', 'II', 'III'];
 
-export const AQLTab: React.FC<AQLTabProps> = ({ bridgeConfig, lang, onHistoryRecord }) => {
+export const AQLTab: React.FC<AQLTabProps> = ({
+  bridgeConfig,
+  availableLots = [],
+  onRecordLotAql,
+  lang,
+  onHistoryRecord,
+}) => {
   const [lotSize, setLotSize] = useState<number>(1000);
   const [level, setLevel] = useState<AQLInspectionLevel>('II');
   const [aql, setAql] = useState<AQLValue>(1.0);
   const [severity, setSeverity] = useState<AQLSeverity>('normal');
   const [observedDefects, setObservedDefects] = useState<number>(1);
+  const [lotId, setLotId] = useState<string>(availableLots[0] ?? 'LOT-01');
   const [result, setResult] = useState<AQLPlanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (availableLots.length > 0 && !lotId.trim()) {
+      setLotId(availableLots[0]);
+    }
+  }, [availableLots, lotId]);
 
   useEffect(() => {
     let active = true;
@@ -59,6 +75,27 @@ export const AQLTab: React.FC<AQLTabProps> = ({ bridgeConfig, lang, onHistoryRec
   };
 
   const lotAccepted = result ? observedDefects <= result.ac : true;
+
+  const recordToLotClosure = () => {
+    if (!result || !onRecordLotAql) return;
+    const targetLot = lotId.trim() || 'LOT-01';
+    onRecordLotAql({
+      lotId: targetLot,
+      lotSize,
+      sampleSize: result.sampleSize,
+      aql: result.aql,
+      severity,
+      ac: result.ac,
+      re: result.re,
+      observedDefects,
+      accepted: lotAccepted,
+      recordedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    });
+    onHistoryRecord?.(
+      `AQL → ${targetLot}`,
+      lotAccepted ? 'ACCEPT' : 'REJECT',
+    );
+  };
 
   return (
     <div className="flex h-full flex-col lg:flex-row">
@@ -166,6 +203,36 @@ export const AQLTab: React.FC<AQLTabProps> = ({ bridgeConfig, lang, onHistoryRec
               onValueChange={(v) => setObservedDefects(Math.max(0, Math.floor(Number(v) || 0)))}
             />
           </div>
+
+          {onRecordLotAql && (
+            <div className="space-y-2 border-t border-[#2A2A2A] pt-3">
+              <label className="block text-[#A3A3A3]">
+                {lang === 'zh' ? '关联批次号 (写入批次闭环)' : 'Link Lot ID (Lot Closure)'}
+              </label>
+              <input
+                type="text"
+                list="akia-aql-lot-list"
+                value={lotId}
+                onChange={(e) => setLotId(e.target.value)}
+                placeholder="LOT-01"
+                className="w-full rounded-lg border border-[#333333] bg-[#101010] px-2.5 py-1.5 font-mono text-xs text-[#EDEDED]"
+              />
+              <datalist id="akia-aql-lot-list">
+                {availableLots.map((id) => (
+                  <option key={id} value={id} />
+                ))}
+              </datalist>
+              <button
+                type="button"
+                onClick={recordToLotClosure}
+                disabled={!result}
+                className="akia-btn-secondary flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#3E9B68]/50 bg-[#1B2922] px-3 py-2 text-xs font-medium text-[#3E9B68] hover:border-[#3E9B68] disabled:opacity-40"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>{lang === 'zh' ? '写入批次判定台账' : 'Record Lot Verdict'}</span>
+              </button>
+            </div>
+          )}
 
           <button
             type="button"

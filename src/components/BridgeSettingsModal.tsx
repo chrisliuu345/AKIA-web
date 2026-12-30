@@ -360,8 +360,8 @@ export const BridgeSettingsModal: React.FC<BridgeSettingsModalProps> = ({
               </div>
               <div className="mt-0.5 text-[11px] text-[#737373]">
                 {lang === 'zh'
-                  ? '打包数据表、清洗历史、OEE、线平衡、FMEA/控制计划、VSM、鱼骨图与 8D 进度，便于跨端流转。'
-                  : 'Bundle dataset, cleaning history, OEE, line balance, FMEA/CP, VSM, Fishbone & 8D for portable exchange.'}
+                  ? '打包数据表、清洗历史、OEE、线平衡基线、FMEA/控制计划、质量特性/MSA 门禁/批次判定、VSM、鱼骨图与 8D 进度。'
+                  : 'Bundle dataset, cleaning history, OEE, LB baseline, FMEA/CP, characteristics/MSA gate/AQL lots, VSM, Fishbone & 8D.'}
               </div>
             </div>
             <div className="flex items-center gap-2">

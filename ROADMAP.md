@@ -43,3 +43,10 @@
 - **对齐 `AKIA-local` v4.9.x 实时看板协议**：鉴权头同时发送 `Authorization: Bearer` 与 `X-AKIA-Token`；健康探测兼容 `/api/devices` 与 HTTP 401 诊断；WebSocket 支持 `/ws/stream` 批量帧（`{"type":"batch","samples":[...]}`）及 `1008`/`1013` 关闭码识别，并在配置弹窗提供 `/ws/live` 与 `/ws/stream` 一键预设；实时看板支持 `/api/plant` 与 `/api/history` 初始化及 `/api/downtime` 停机同步。
 - **工程基础设施与 CI 加固**：补充 `package-lock.json` 与 GitHub Actions CI（`tsc --noEmit`、`lint`、`test`、`build`、`release:static`），新增 `src/analysis/__tests__/phase6.test.ts` 回归测试并同步双语文档至 `v4.8.0`。
 
+## Phase 7 — 质量特性闭环、可配置 MSA 门禁、批次视图与懒加载分包（已完成 · v4.9.0）
+
+- **质量特性绑定与可配置量具门禁（`src/analysis/qualityClosure.ts`）**：串联控制计划行、测量列、规格限（USL/LSL/Target）、SPC 控制限（UCL/CL/LCL）与最近一次 MSA Gage R&R 结论；默认遵循 AIAG 第 4 版阈值（`%StudyVar ≤ 30%`、`ndc ≥ 5`，可实时调整）；门禁未通过时保留能力与 SPC 数值供复核，但在 UI、Dashboard、HTML/PDF 与 Excel 报告中显式标记「不得作为放行依据」及降级原因。
+- **批次 / 班次综合判定闭环视图（`LotClosureTab.tsx`）**：新增第 21 个工作台视图，按批次/班次聚合样本量、均值/标准差、OOS、SPC Nelson 判异、批次 Cpk、AQL 抽样判定（可从 `AQLTab` 一键写入）及未关闭 8D 步骤数，自动判定「可放行 / 挂起复核 / 拒收隔离」并支持异常批次一键带入 8D 及 CSV/Excel 导出。
+- **IE 工时 → 线平衡链路与基线对比**：`IEExtendedTab` 工时研究支持一键将确认的标准工时与推荐节拍推送至 `LineBalanceTab`；`LineBalanceTab` 新增基线保存与改善前后（平衡率 / 工位数 / 瓶颈周期）对比条。
+- **快照扩展与 `React.lazy` 代码分割**：向后兼容扩展 `.akia-web.json` 持久化 `characteristics`、`msa_gate_config`、`lot_aql_records` 与 `line_balance_baseline`；将 21 个视图与 3 个弹窗全面改为 `React.lazy` 按需加载，消除 Vite `>500 kB` chunk 体积警告并新增 `src/analysis/__tests__/phase7.test.ts`。
+
