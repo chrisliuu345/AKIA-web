@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Download, Play, Send, Table2, TrendingUp } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Play,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Table2,
+  TrendingUp,
+} from 'lucide-react';
+import type { MsaGateEvaluation, QualityCharacteristic } from '../analysis/qualityClosure';
 import type { SPCChartType, SPCResult } from '../analysis/spc';
 import {
   DEFAULT_BRIDGE_CONFIG,
@@ -11,10 +22,14 @@ import type { AnomalyHandoffPayload } from '../lib/anomalyHandoff';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { ControlChartCanvas } from './CanvasCharts';
 import { NumberInput } from './NumberInput';
+import type { TabKey } from './Sidebar';
 
 interface SPCTabProps {
   table: DataTable;
   bridgeConfig?: BridgeConfig;
+  characteristic?: QualityCharacteristic | null;
+  msaGate?: MsaGateEvaluation | null;
+  onNavigate?: (tab: TabKey) => void;
   lang: 'zh' | 'en';
   onResult: (res: SPCResult, column: string) => void;
   onDispatchAnomalyTo8D?: (payload: AnomalyHandoffPayload) => void;
@@ -23,6 +38,9 @@ interface SPCTabProps {
 export const SPCTab: React.FC<SPCTabProps> = ({
   table,
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
+  characteristic = null,
+  msaGate = null,
+  onNavigate,
   lang,
   onResult,
   onDispatchAnomalyTo8D,
@@ -321,6 +339,60 @@ export const SPCTab: React.FC<SPCTabProps> = ({
         ) : (
           result && (
             <div className="space-y-4">
+              {characteristic && msaGate && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    !msaGate.releaseAllowed
+                      ? 'border-[#E00000]/50 bg-[#E00000]/10 text-[#FF8A8A]'
+                      : msaGate.status === 'marginal'
+                        ? 'border-[#C4922A]/45 bg-[#C4922A]/10 text-[#E5B85C]'
+                        : msaGate.status === 'pass'
+                          ? 'border-[#3E9B68]/40 bg-[#3E9B68]/10 text-[#3E9B68]'
+                          : 'border-[#333333] bg-[#1C1C1C] text-[#A3A3A3]'
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    {!msaGate.releaseAllowed ? (
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                    ) : (
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                    )}
+                    <div>
+                      <div className="font-medium">
+                        {!msaGate.releaseAllowed
+                          ? lang === 'zh'
+                            ? `量具门禁拦截 · 仅限工程复核，不得作为放行依据 (${characteristic.gageId ?? characteristic.name})`
+                            : `MSA Gate Blocked · Review Only — Not Valid for Release (${characteristic.gageId ?? characteristic.name})`
+                          : lang === 'zh'
+                            ? `绑定特性：${characteristic.name} · ${characteristic.gageId ?? '量具'}`
+                            : `Characteristic: ${characteristic.name} · ${characteristic.gageId ?? 'Gage'}`}
+                      </div>
+                      <div className="mt-0.5 text-[11px] opacity-85">
+                        {lang === 'zh' ? msaGate.reasonZh : msaGate.reasonEn}
+                      </div>
+                    </div>
+                  </div>
+                  {onNavigate && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('msa')}
+                        className="rounded-md border border-current/30 px-2 py-1 text-[11px] hover:bg-white/5"
+                      >
+                        MSA
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('lot_closure')}
+                        className="rounded-md border border-current/30 px-2 py-1 text-[11px] hover:bg-white/5"
+                      >
+                        {lang === 'zh' ? '批次闭环' : 'Lot Closure'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* KPI Summary Cards */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-lg border border-[#2A2A2A] bg-[#1C1C1C] p-3">

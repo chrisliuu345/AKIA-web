@@ -38,9 +38,9 @@ type SubView = 'roadmap' | 'sandbox' | 'matrix';
 
 interface WebAdapterTabProps {
   liveData: WorkspaceLiveData;
-  modules: ModuleMigrationItem[];
+  modules: ModuleMigrationItem[] | null;
   onChangeModules: (next: ModuleMigrationItem[]) => void;
-  estimatorOpts: EstimatorOptions;
+  estimatorOpts: EstimatorOptions | null;
   onChangeEstimatorOpts: (next: EstimatorOptions) => void;
   sandboxDrafts: Partial<Record<SandboxEndpointId, string>>;
   onChangeSandboxDraft: (id: SandboxEndpointId, text: string) => void;
@@ -63,9 +63,9 @@ function stageLabel(stage: MigrationStage, lang: 'zh' | 'en') {
 
 export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
   liveData,
-  modules,
+  modules: modulesProp,
   onChangeModules,
-  estimatorOpts,
+  estimatorOpts: estimatorOptsProp,
   onChangeEstimatorOpts,
   sandboxDrafts,
   onChangeSandboxDraft,
@@ -73,6 +73,8 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
   lang,
   onNotify,
 }) => {
+  const modules = modulesProp ?? INITIAL_MIGRATION_MODULES;
+  const estimatorOpts = estimatorOptsProp ?? DEFAULT_ESTIMATOR_OPTIONS;
   const [subView, setSubView] = useState<SubView>('roadmap');
 
   // Sandbox state
@@ -360,7 +362,7 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                   <div className="mt-4 border-t border-[#2A2A2A] pt-4">
                     <div className="mb-3 flex items-center justify-between">
                       <span className="text-xs font-medium text-[#EDEDED]">
-                        {lang === 'zh' ? 'AKIA-web 演进历程（Phase 1–5 已交付）' : 'AKIA-web Evolution Timeline (Phases 1–5 Shipped)'}
+                        {lang === 'zh' ? 'AKIA-web 演进历程（Phase 1–7 已交付）' : 'AKIA-web Evolution Timeline (Phases 1–7 Shipped)'}
                       </span>
                       <span className="font-mono text-[11px] text-[#3E9B68]">
                         {lang === 'zh' ? `基线 v${APP_VERSION} · 全部回归通过` : `Baseline v${APP_VERSION} · All Tests Green`}
@@ -406,16 +408,32 @@ export const WebAdapterTab: React.FC<WebAdapterTabProps> = ({
                             done: true,
                             titleZh: 'Web 原生交互与 PWA',
                             titleEn: 'Web Native & PWA',
-                            descZh: 'Data Explorer 清洗/箱线图/热力图、VSM 价值流画布、异常一键入 8D、深浅主题含浅色图表与离线 PWA。',
+                            descZh: 'Data Explorer 清洗/热力图、VSM 价值流画布、异常入 8D、深浅主题与离线 PWA。',
                             descEn: 'Data Explorer cleaning/heatmap, VSM canvas, Anomaly→8D, Dark/Light charts & PWA.',
                           },
                           {
-                            tag: 'Phase 6+',
+                            tag: 'Phase 6',
+                            done: true,
+                            titleZh: '快照闭环与宿主对齐',
+                            titleEn: 'Snapshot & Host Parity',
+                            descZh: '全量快照与报告、动态规格限、AKIA-local v4.9 实时流（/ws/stream）与 CI 加固。',
+                            descEn: 'Full snapshots/reports, dynamic specs, AKIA-local v4.9 /ws/stream & CI.',
+                          },
+                          {
+                            tag: 'Phase 7',
+                            done: true,
+                            titleZh: '特性门禁与批次闭环',
+                            titleEn: 'MSA Gate & Lot Closure',
+                            descZh: '控制计划特性绑定、可配置 MSA 量具门禁、批次/班次综合判定、工时→线平衡链路与懒加载分包。',
+                            descEn: 'CP characteristic binding, MSA release gate, lot closure view, TimeStudy→LB & lazy splitting.',
+                          },
+                          {
+                            tag: 'Phase 8+',
                             done: false,
-                            titleZh: '按需高阶拓展预留',
+                            titleZh: '按需高阶统计预留',
                             titleEn: 'Future Extensions',
-                            descZh: '非正态 Box-Cox / Johnson 能力变换、响应面 CCD 及桌面端深度实时联调。',
-                            descEn: 'Non-normal Box-Cox/Johnson transforms, RSM CCD & deeper host live bridging.',
+                            descZh: '非正态 Box-Cox / Johnson 能力变换、P/NP/C/U·EWMA/CUSUM 与响应面 CCD。',
+                            descEn: 'Non-normal Box-Cox/Johnson transforms, P/NP/C/U·EWMA/CUSUM & RSM CCD.',
                           },
                         ] as const
                       ).map((item) => (

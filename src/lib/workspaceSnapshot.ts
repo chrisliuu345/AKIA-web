@@ -2,6 +2,13 @@ import { APP_VERSION } from '../analysis/constants';
 import type { CleaningLogEntry } from '../analysis/dataExplorer';
 import type { ControlPlanRow, FMEAItem } from '../analysis/fmea';
 import type { ProcessStep, ResourceRow } from '../analysis/ie';
+import type {
+  LineBalanceBaseline,
+  LotAqlRecord,
+  MsaConclusionSnapshot,
+  MsaGateConfig,
+  QualityCharacteristic,
+} from '../analysis/qualityClosure';
 import type { EightDStep, FishboneBranchKey, FishboneData } from '../analysis/qualityEngineering';
 import type { MaterialFlowMode, VSMConfig, VSMProcessNode } from '../analysis/vsmEngine';
 import {
@@ -38,6 +45,10 @@ export interface WorkspaceSnapshot {
   vsm_config?: VSMConfig;
   fishbone?: FishboneData;
   eight_d?: EightDStep[];
+  characteristics?: QualityCharacteristic[];
+  msa_gate_config?: MsaGateConfig;
+  lot_aql_records?: LotAqlRecord[];
+  line_balance_baseline?: LineBalanceBaseline;
   bridge_config?: BridgeConfig;
 }
 
@@ -52,6 +63,10 @@ export interface SnapshotSourceState {
   vsmConfig?: VSMConfig;
   fishbone?: FishboneData;
   eightD?: EightDStep[];
+  characteristics?: QualityCharacteristic[];
+  msaGateConfig?: MsaGateConfig;
+  lotAqlRecords?: LotAqlRecord[];
+  lineBalanceBaseline?: LineBalanceBaseline | null;
   bridgeConfig: BridgeConfig;
 }
 
@@ -125,6 +140,21 @@ export function buildWorkspaceSnapshot(state: SnapshotSourceState): WorkspaceSna
   }
   if (state.eightD && state.eightD.length > 0) {
     snapshot.eight_d = state.eightD.map((step) => ({ ...step }));
+  }
+  if (state.characteristics && state.characteristics.length > 0) {
+    snapshot.characteristics = state.characteristics.map((c) => ({
+      ...c,
+      latestMsa: c.latestMsa ? { ...c.latestMsa } : c.latestMsa,
+    }));
+  }
+  if (state.msaGateConfig) {
+    snapshot.msa_gate_config = { ...state.msaGateConfig };
+  }
+  if (state.lotAqlRecords && state.lotAqlRecords.length > 0) {
+    snapshot.lot_aql_records = state.lotAqlRecords.map((r) => ({ ...r }));
+  }
+  if (state.lineBalanceBaseline) {
+    snapshot.line_balance_baseline = { ...state.lineBalanceBaseline };
   }
 
   return snapshot;
@@ -296,6 +326,125 @@ function parseCleaningLog(raw: unknown): CleaningLogEntry[] | undefined {
   });
 }
 
+function toNullableFiniteNumber(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const n = Number(val);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseMsaSnapshot(raw: unknown): MsaConclusionSnapshot | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const m = raw as Record<string, unknown>;
+  const pctStudyVar = Number(m.pctStudyVar);
+  const ndc = Number(m.ndc);
+  if (!Number.isFinite(pctStudyVar) || !Number.isFinite(ndc)) return null;
+  const verdict =
+    m.verdict === 'acceptable' || m.verdict === 'marginal' || m.verdict === 'unacceptable'
+      ? m.verdict
+      : pctStudyVar <= 10
+        ? 'acceptable'
+        : pctStudyVar <= 30
+          ? 'marginal'
+          : 'unacceptable';
+  return {
+    pctStudyVar: Math.max(0, pctStudyVar),
+    pctTolerance: toNullableFiniteNumber(m.pctTolerance),
+    ndc: Math.max(0, Math.round(ndc)),
+    verdict,
+    evaluatedAt: toSafeString(m.evaluatedAt, ''),
+    note: typeof m.note === 'string' ? m.note : undefined,
+  };
+}
+
+function parseCharacteristics(raw: unknown): QualityCharacteristic[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  return raw.map((item: unknown, idx: number): QualityCharacteristic => {
+    const c = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+    return {
+      id: toSafeString(c.id, `char-snap-${idx + 1}`),
+      name: toSafeString(c.name, `Characteristic ${idx + 1}`),
+      controlPlanOpNo:
+        typeof c.controlPlanOpNo === 'string' && c.controlPlanOpNo.trim()
+          ? c.controlPlanOpNo.trim()
+          : undefined,
+      measurementColumn:
+        typeof c.measurementColumn === 'string' && c.measurementColumn.trim()
+          ? c.measurementColumn.trim()
+          : undefined,
+      gageId: typeof c.gageId === 'string' ? c.gageId : undefined,
+      usl: toNullableFiniteNumber(c.usl),
+      lsl: toNullableFiniteNumber(c.lsl),
+      target: toNullableFiniteNumber(c.target),
+      ucl: toNullableFiniteNumber(c.ucl),
+      cl: toNullableFiniteNumber(c.cl),
+      lcl: toNullableFiniteNumber(c.lcl),
+      latestMsa: parseMsaSnapshot(c.latestMsa),
+    };
+  });
+}
+
+function parseMsaGateConfig(raw: unknown): MsaGateConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const g = raw as Record<string, unknown>;
+  return {
+    enabled: typeof g.enabled === 'boolean' ? g.enabled : true,
+    maxPctStudyVar: Math.max(1, Math.min(100, toFiniteNumber(g.maxPctStudyVar, 30))),
+    minNdc: Math.max(1, Math.min(20, Math.round(toFiniteNumber(g.minNdc, 5)))),
+    blockWhenUnmeasured: typeof g.blockWhenUnmeasured === 'boolean' ? g.blockWhenUnmeasured : false,
+  };
+}
+
+function parseLotAqlRecords(raw: unknown): LotAqlRecord[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: LotAqlRecord[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    const lotId = toSafeString(r.lotId).trim();
+    if (!lotId) continue;
+    const severity =
+      r.severity === 'tightened' || r.severity === 'reduced' || r.severity === 'normal'
+        ? r.severity
+        : 'normal';
+    const ac = Math.max(0, Math.round(toFiniteNumber(r.ac, 0)));
+    const re = Math.max(ac + 1, Math.round(toFiniteNumber(r.re, ac + 1)));
+    const observedDefects = Math.max(0, Math.round(toFiniteNumber(r.observedDefects, 0)));
+    out.push({
+      lotId,
+      lotSize: Math.max(1, Math.round(toFiniteNumber(r.lotSize, 1))),
+      sampleSize: Math.max(1, Math.round(toFiniteNumber(r.sampleSize, 1))),
+      aql: Math.max(0.01, toFiniteNumber(r.aql, 1.0)),
+      severity,
+      ac,
+      re,
+      observedDefects,
+      accepted: typeof r.accepted === 'boolean' ? r.accepted : observedDefects <= ac,
+      recordedAt: toSafeString(r.recordedAt, ''),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function parseLineBalanceBaseline(raw: unknown): LineBalanceBaseline | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const b = raw as Record<string, unknown>;
+  const source = b.source === 'time_study' ? 'time_study' : 'manual';
+  return {
+    capturedAt: toSafeString(b.capturedAt, ''),
+    source,
+    labelZh: toSafeString(b.labelZh, ''),
+    labelEn: toSafeString(b.labelEn, ''),
+    takt: Math.max(1, toFiniteNumber(b.takt, 32)),
+    stationCount: Math.max(0, Math.round(toFiniteNumber(b.stationCount, 0))),
+    balancedStationCount: Math.max(0, Math.round(toFiniteNumber(b.balancedStationCount, 0))),
+    balanceRate: Math.max(0, Math.min(1, toFiniteNumber(b.balanceRate, 0))),
+    bottleneckId: toSafeString(b.bottleneckId, ''),
+    bottleneckCt: Math.max(0, toFiniteNumber(b.bottleneckCt, 0)),
+    totalCt: Math.max(0, toFiniteNumber(b.totalCt, 0)),
+    processCount: Math.max(0, Math.round(toFiniteNumber(b.processCount, 0))),
+  };
+}
+
 /**
  * Strictly validates and parses an `.akia-web.json` workspace snapshot.
  */
@@ -410,6 +559,10 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
   const vsm_config = parseVsmConfig(parsed.vsm_config);
   const fishbone = parseFishbone(parsed.fishbone);
   const eight_d = parseEightD(parsed.eight_d);
+  const characteristics = parseCharacteristics(parsed.characteristics);
+  const msa_gate_config = parseMsaGateConfig(parsed.msa_gate_config);
+  const lot_aql_records = parseLotAqlRecords(parsed.lot_aql_records);
+  const line_balance_baseline = parseLineBalanceBaseline(parsed.line_balance_baseline);
 
   let bridge_config: BridgeConfig | undefined;
   if (parsed.bridge_config && typeof parsed.bridge_config === 'object') {
@@ -442,6 +595,10 @@ export function parseWorkspaceSnapshot(rawJson: string): WorkspaceSnapshot {
     vsm_config,
     fishbone,
     eight_d,
+    characteristics,
+    msa_gate_config,
+    lot_aql_records,
+    line_balance_baseline,
     bridge_config,
   };
 }

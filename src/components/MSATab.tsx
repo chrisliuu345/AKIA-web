@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Play, RotateCcw } from 'lucide-react';
+import { CheckCircle2, Link2, Play, RotateCcw } from 'lucide-react';
 import {
   createSampleAttributeData,
   createSampleGageRRData,
@@ -8,6 +8,11 @@ import {
   type GageRRObservation,
   type GageRRResult,
 } from '../analysis/advancedStats';
+import {
+  buildMsaSnapshot,
+  type MsaConclusionSnapshot,
+  type QualityCharacteristic,
+} from '../analysis/qualityClosure';
 import {
   DEFAULT_BRIDGE_CONFIG,
   runAttributeMsaContract,
@@ -20,16 +25,21 @@ import { NumberInput } from './NumberInput';
 
 interface MSATabProps {
   bridgeConfig?: BridgeConfig;
+  characteristics?: QualityCharacteristic[];
+  onBindMsaToCharacteristic?: (charId: string, msa: MsaConclusionSnapshot) => void;
   lang: 'zh' | 'en';
   onHistoryRecord?: (label: string, summary: string) => void;
 }
 
 export const MSATab: React.FC<MSATabProps> = ({
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
+  characteristics = [],
+  onBindMsaToCharacteristic,
   lang,
   onHistoryRecord,
 }) => {
   const [subMode, setSubMode] = useState<'gage_rr' | 'attribute'>('gage_rr');
+  const [targetCharId, setTargetCharId] = useState<string>(characteristics[0]?.id ?? '');
   const [observations, setObservations] = useState<GageRRObservation[]>(() => createSampleGageRRData());
   const [toleranceText, setToleranceText] = useState('2.5');
   const [grrResult, setGrrResult] = useState<GageRRResult | null>(null);
@@ -39,6 +49,12 @@ export const MSATab: React.FC<MSATabProps> = ({
 
   const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (characteristics.length > 0 && !characteristics.some((c) => c.id === targetCharId)) {
+      setTargetCharId(characteristics[0].id);
+    }
+  }, [characteristics, targetCharId]);
 
   const runGage = async (obsList = observations, tolStr = toleranceText) => {
     try {
@@ -168,7 +184,33 @@ export const MSATab: React.FC<MSATabProps> = ({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {grrResult && onBindMsaToCharacteristic && characteristics.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={targetCharId}
+                    onChange={(e) => setTargetCharId(e.target.value)}
+                    className="rounded-lg border border-[#333333] bg-[#141414] px-2 py-1.5 text-xs text-[#EDEDED]"
+                  >
+                    {characteristics.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!targetCharId) return;
+                      onBindMsaToCharacteristic(targetCharId, buildMsaSnapshot(grrResult));
+                    }}
+                    className="akia-btn-secondary flex items-center gap-1.5 rounded-lg border border-[#4F73DC]/50 bg-[#1E2436] px-3 py-1.5 text-xs text-[#8EABEA] hover:border-[#4F73DC]"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>{lang === 'zh' ? '绑定结论至特性' : 'Bind to Characteristic'}</span>
+                  </button>
+                </div>
+              )}
               <button
                 onClick={() => {
                   const fresh = createSampleGageRRData();

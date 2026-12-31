@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Bookmark, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { analyzeLineBalance, type LineBalanceResult, type ProcessStep } from '../analysis/ie';
+import type { LineBalanceBaseline } from '../analysis/qualityClosure';
 import {
   DEFAULT_BRIDGE_CONFIG,
   runLineBalanceContract,
@@ -14,6 +15,10 @@ import { NumberInput } from './NumberInput';
 interface LineBalanceTabProps {
   processes: ProcessStep[];
   onChangeProcesses: (steps: ProcessStep[]) => void;
+  taktOverride?: number | null;
+  baseline?: LineBalanceBaseline | null;
+  onSaveBaseline?: (baseline: LineBalanceBaseline) => void;
+  onClearBaseline?: () => void;
   bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
   onComputed: (res: LineBalanceResult) => void;
@@ -22,14 +27,26 @@ interface LineBalanceTabProps {
 export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
   processes,
   onChangeProcesses,
+  taktOverride = null,
+  baseline = null,
+  onSaveBaseline,
+  onClearBaseline,
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
   onComputed,
 }) => {
-  const [taktText, setTaktText] = useState<string>('32');
+  const [taktText, setTaktText] = useState<string>(taktOverride ? String(taktOverride) : '32');
   const taktVal = taktText.trim() !== '' && Number(taktText) > 0 ? Number(taktText) : null;
-  const [result, setResult] = useState<LineBalanceResult>(() => analyzeLineBalance(processes, 32));
+  const [result, setResult] = useState<LineBalanceResult>(() =>
+    analyzeLineBalance(processes, taktOverride ?? 32),
+  );
   const [execMeta, setExecMeta] = useState<ExecutionMeta | null>(null);
+
+  useEffect(() => {
+    if (taktOverride && taktOverride > 0) {
+      setTaktText(String(taktOverride));
+    }
+  }, [taktOverride]);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +87,28 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
     ]);
   };
 
+  const saveCurrentBaseline = () => {
+    if (!onSaveBaseline || result.error) return;
+    onSaveBaseline({
+      capturedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      source: 'manual',
+      labelZh: '手工保存基线',
+      labelEn: 'Manual baseline',
+      takt: result.takt,
+      stationCount: result.current.stationCount,
+      balancedStationCount: result.balanced.stationCount,
+      balanceRate: result.balanced.balanceRate,
+      bottleneckId: result.current.bottleneckId,
+      bottleneckCt: result.current.maxCt,
+      totalCt: result.current.totalCt,
+      processCount: processes.length,
+    });
+  };
+
+  const deltaRate = baseline && !result.error ? (result.balanced.balanceRate - baseline.balanceRate) * 100 : 0;
+  const deltaStations = baseline && !result.error ? result.balanced.stationCount - baseline.balancedStationCount : 0;
+  const deltaBottleneck = baseline && !result.error ? result.current.maxCt - baseline.bottleneckCt : 0;
+
   return (
     <div className="h-full overflow-y-auto p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -100,6 +139,17 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
               className="w-20"
             />
           </div>
+          {onSaveBaseline && (
+            <button
+              type="button"
+              onClick={saveCurrentBaseline}
+              disabled={Boolean(result.error)}
+              className="akia-btn-secondary flex items-center gap-1.5 rounded-[9px] border border-[#4F73DC]/50 bg-[#1E2436] px-3 py-1.5 text-xs text-[#8EABEA] hover:border-[#4F73DC] disabled:opacity-40"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>{lang === 'zh' ? '存为改善基线' : 'Save Baseline'}</span>
+            </button>
+          )}
           <button
             onClick={addStep}
             className="akia-btn-primary flex items-center gap-1.5 rounded-[9px] bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
@@ -119,6 +169,52 @@ export const LineBalanceTab: React.FC<LineBalanceTabProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Baseline vs Retest Comparison Banner */}
+      {baseline && !result.error && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4F73DC]/40 bg-[#1E2436]/55 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-3 tabular-nums">
+            <span className="rounded border border-[#4F73DC]/50 bg-[#4F73DC]/20 px-2 py-0.5 text-[10px] font-medium text-[#8EABEA]">
+              {baseline.source === 'time_study'
+                ? lang === 'zh' ? '工时研究带入' : 'Time Study'
+                : lang === 'zh' ? '手工基线' : 'Manual'}{' '}
+              · {baseline.capturedAt}
+            </span>
+            <span className="text-[#D4D4D4]">
+              {lang === 'zh' ? '平衡率' : 'Balance'}: {(baseline.balanceRate * 100).toFixed(1)}% →{' '}
+              <strong>{(result.balanced.balanceRate * 100).toFixed(1)}%</strong>{' '}
+              <span className={deltaRate >= 0 ? 'text-[#3E9B68]' : 'text-[#FF7B7B]'}>
+                ({deltaRate >= 0 ? '+' : ''}
+                {deltaRate.toFixed(1)}%)
+              </span>
+            </span>
+            <span className="text-[#D4D4D4]">
+              {lang === 'zh' ? '工位数' : 'Stations'}: {baseline.balancedStationCount} →{' '}
+              <strong>{result.balanced.stationCount}</strong>{' '}
+              <span className={deltaStations <= 0 ? 'text-[#3E9B68]' : 'text-[#C4922A]'}>
+                ({deltaStations > 0 ? `+${deltaStations}` : deltaStations})
+              </span>
+            </span>
+            <span className="text-[#D4D4D4]">
+              {lang === 'zh' ? '瓶颈周期' : 'Bottleneck'}: {baseline.bottleneckCt}s →{' '}
+              <strong>{result.current.maxCt}s</strong>{' '}
+              <span className={deltaBottleneck <= 0 ? 'text-[#3E9B68]' : 'text-[#C4922A]'}>
+                ({deltaBottleneck > 0 ? `+${deltaBottleneck.toFixed(1)}` : deltaBottleneck.toFixed(1)}s)
+              </span>
+            </span>
+          </div>
+          {onClearBaseline && (
+            <button
+              type="button"
+              onClick={onClearBaseline}
+              className="rounded p-1 text-[#A3A3A3] hover:bg-[#2A2A2A] hover:text-[#EDEDED]"
+              aria-label={lang === 'zh' ? '清除基线' : 'Clear baseline'}
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {result.error ? (
         <div className="mb-4 rounded-lg border border-[#E00000]/40 bg-[#E00000]/10 p-3 text-xs text-[#FF8080]">

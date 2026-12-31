@@ -3,6 +3,11 @@ import { APP_VERSION } from '../analysis/constants';
 import type { CapabilityResult } from '../analysis/capability';
 import { calcRpn, getFmeaStats, type ControlPlanRow, type FMEAItem } from '../analysis/fmea';
 import type { LineBalanceResult, OEEResult, ProcessStep, ResourceRow } from '../analysis/ie';
+import type {
+  LotClosureSummary,
+  MsaGateConfig,
+  QualityCharacteristic,
+} from '../analysis/qualityClosure';
 import type { EightDStep, FishboneBranchKey, FishboneData } from '../analysis/qualityEngineering';
 import type { SPCResult } from '../analysis/spc';
 import type { VSMAnalysisResult, VSMConfig } from '../analysis/vsmEngine';
@@ -24,6 +29,9 @@ export interface QualityReportPayload {
   eightD?: EightDStep[];
   fishbone?: FishboneData;
   cleaningLogCount?: number;
+  characteristics?: QualityCharacteristic[];
+  msaGateConfig?: MsaGateConfig;
+  lotClosureSummary?: LotClosureSummary | null;
 }
 
 export function escapeHtml(input: unknown): string {
@@ -291,6 +299,14 @@ export function buildPrintableReportHtml(data: QualityReportPayload): string {
               </table>`
             : `<div class="empty">${zh ? '未运行过程能力分析' : 'Capability not executed'}</div>`
         }
+        ${
+          data.lotClosureSummary?.msaGate && !data.lotClosureSummary.msaGate.releaseAllowed
+            ? `<div style="margin-top:8px;padding:7px 10px;border:1px solid #f5bcbc;border-radius:6px;background:#fdecec;color:#991b1b;font-size:11px;">
+                <strong>${escapeHtml(zh ? '量具门禁拦截（不得作为放行依据）：' : 'MSA Gate Blocked (Not Valid for Release): ')}</strong>
+                ${escapeHtml(zh ? data.lotClosureSummary.msaGate.evidenceNoteZh : data.lotClosureSummary.msaGate.evidenceNoteEn)}
+              </div>`
+            : ''
+        }
       </section>
     </div>
 
@@ -530,6 +546,97 @@ export function buildPrintableReportHtml(data: QualityReportPayload): string {
         : ''
     }
 
+    ${
+      data.lotClosureSummary || (data.characteristics && data.characteristics.length > 0)
+        ? `<section>
+            <h2>${escapeHtml(zh ? '10. 质量特性、量具门禁与批次判定闭环' : '10. Quality Characteristics, MSA Gate & Lot Closure')}</h2>
+            ${
+              data.characteristics && data.characteristics.length > 0
+                ? `<table>
+                    <thead>
+                      <tr>
+                        <th>${zh ? '特性名称' : 'Characteristic'}</th>
+                        <th>${zh ? '绑定列 / OP' : 'Column / OP'}</th>
+                        <th>${zh ? '量具编号' : 'Gage'}</th>
+                        <th class="num">LSL / USL</th>
+                        <th class="num">%SV / ndc</th>
+                        <th>${zh ? 'MSA 结论' : 'MSA'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.characteristics
+                        .map((ch) => {
+                          const msa = ch.latestMsa;
+                          return `<tr>
+                            <td>${escapeHtml(ch.name)}</td>
+                            <td>${escapeHtml(ch.measurementColumn ?? '—')} / ${escapeHtml(ch.controlPlanOpNo ?? '—')}</td>
+                            <td>${escapeHtml(ch.gageId ?? '—')}</td>
+                            <td class="num">${escapeHtml(ch.lsl ?? '—')} / ${escapeHtml(ch.usl ?? '—')}</td>
+                            <td class="num">${msa ? `${msa.pctStudyVar.toFixed(1)}% / ${msa.ndc}` : '—'}</td>
+                            <td>${escapeHtml(msa ? msa.verdict : zh ? '未绑定' : 'Unverified')}</td>
+                          </tr>`;
+                        })
+                        .join('')}
+                    </tbody>
+                  </table>`
+                : ''
+            }
+            ${
+              data.lotClosureSummary
+                ? `<div style="margin-top:8px;font-size:11px;color:#404040;">
+                    <strong>${escapeHtml(zh ? '门禁状态' : 'MSA Gate')}:</strong> ${escapeHtml(zh ? data.lotClosureSummary.msaGate.reasonZh : data.lotClosureSummary.msaGate.reasonEn)}
+                    · ${escapeHtml(zh ? `放行 ${data.lotClosureSummary.releaseCount} / 挂起 ${data.lotClosureSummary.holdCount} / 拒收 ${data.lotClosureSummary.rejectCount}` : `${data.lotClosureSummary.releaseCount} Release / ${data.lotClosureSummary.holdCount} Hold / ${data.lotClosureSummary.rejectCount} Reject`)}
+                  </div>
+                  <table style="margin-top:6px">
+                    <thead>
+                      <tr>
+                        <th>${zh ? '批次' : 'Lot'}</th>
+                        <th class="num">N</th>
+                        <th class="num">${zh ? '均值' : 'Mean'}</th>
+                        <th class="num">OOS</th>
+                        <th class="num">${zh ? 'SPC 判异' : 'SPC'}</th>
+                        <th class="num">Cpk</th>
+                        <th>${zh ? 'AQL' : 'AQL'}</th>
+                        <th>${zh ? '结论' : 'Verdict'}</th>
+                        <th>${zh ? '判定依据' : 'Reasons'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${data.lotClosureSummary.rows
+                        .map((row) => {
+                          const cls =
+                            row.verdict === 'reject'
+                              ? 'bad'
+                              : row.verdict === 'hold'
+                                ? 'warn'
+                                : 'ok';
+                          const label =
+                            row.verdict === 'reject'
+                              ? zh ? '拒收' : 'Reject'
+                              : row.verdict === 'hold'
+                                ? zh ? '挂起' : 'Hold'
+                                : zh ? '放行' : 'Release';
+                          return `<tr>
+                            <td><strong>${escapeHtml(row.lotId)}</strong></td>
+                            <td class="num">${row.sampleCount}</td>
+                            <td class="num">${row.mean !== null ? row.mean.toFixed(3) : '—'}</td>
+                            <td class="num">${row.oosCount}</td>
+                            <td class="num">${row.spcViolationCount}</td>
+                            <td class="num">${row.cpk !== null ? row.cpk.toFixed(2) : '—'}</td>
+                            <td>${escapeHtml(row.aqlRecord ? (row.aqlRecord.accepted ? 'ACCEPT' : 'REJECT') : '—')}</td>
+                            <td><span class="badge ${cls}">${escapeHtml(label)}</span></td>
+                            <td>${escapeHtml((zh ? row.reasonsZh : row.reasonsEn).join(' · ') || (zh ? '正常' : 'OK'))}</td>
+                          </tr>`;
+                        })
+                        .join('')}
+                    </tbody>
+                  </table>`
+                : ''
+            }
+          </section>`
+        : ''
+    }
+
     <div class="footer">
       <span>AKIA-web v${escapeHtml(APP_VERSION)} · Apache License 2.0 · Local-First Web Twin &amp; Extension</span>
       <span>${escapeHtml(zh ? '支持浏览器打印另存为 PDF (A4)' : 'Print-ready A4 layout (Save as PDF via browser print)')}</span>
@@ -604,6 +711,8 @@ export function exportStandardWorkbook(data: QualityReportPayload): string {
     vsmResult,
     eightD,
     cleaningLogCount,
+    characteristics,
+    lotClosureSummary,
   } = data;
   const wb = XLSX.utils.book_new();
 
@@ -671,6 +780,12 @@ export function exportStandardWorkbook(data: QualityReportPayload): string {
       Metric: 'Closed Steps',
       Value: `${done} / ${eightD.length}`,
     });
+  }
+  if (lotClosureSummary) {
+    summaryRows.push(
+      { Module: 'MSA_Gate', Metric: 'Status / Release Allowed', Value: `${lotClosureSummary.msaGate.status} / ${lotClosureSummary.msaGate.releaseAllowed ? 'Yes' : 'No'}` },
+      { Module: 'Lot_Closure', Metric: 'Release / Hold / Reject', Value: `${lotClosureSummary.releaseCount} / ${lotClosureSummary.holdCount} / ${lotClosureSummary.rejectCount}` },
+    );
   }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Summary');
 
@@ -814,6 +929,56 @@ export function exportStandardWorkbook(data: QualityReportPayload): string {
         })),
       ),
       'EightD_Closure',
+    );
+  }
+
+  // 10. Quality Characteristics
+  if (characteristics && characteristics.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        characteristics.map((ch) => ({
+          ID: ch.id,
+          Name: ch.name,
+          CP_Op: ch.controlPlanOpNo ?? '',
+          Column: ch.measurementColumn ?? '',
+          Gage: ch.gageId ?? '',
+          LSL: ch.lsl ?? '',
+          Target: ch.target ?? '',
+          USL: ch.usl ?? '',
+          UCL: ch.ucl ?? '',
+          CL: ch.cl ?? '',
+          LCL: ch.lcl ?? '',
+          MSA_PctSV: ch.latestMsa?.pctStudyVar ?? '',
+          MSA_ndc: ch.latestMsa?.ndc ?? '',
+          MSA_Verdict: ch.latestMsa?.verdict ?? '',
+        })),
+      ),
+      'Characteristics',
+    );
+  }
+
+  // 11. Lot Closure
+  if (lotClosureSummary && lotClosureSummary.rows.length > 0) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        lotClosureSummary.rows.map((r) => ({
+          Lot_ID: r.lotId,
+          N: r.sampleCount,
+          Mean: r.mean ?? '',
+          Std: r.std ?? '',
+          OOS_Count: r.oosCount,
+          SPC_Violations: r.spcViolationCount,
+          Cpk: r.cpk ?? '',
+          AQL_Verdict: r.aqlRecord ? (r.aqlRecord.accepted ? 'ACCEPT' : 'REJECT') : '',
+          Open_8D: r.openEightDCount,
+          Verdict: r.verdict.toUpperCase(),
+          Reasons_ZH: r.reasonsZh.join(' | '),
+          Reasons_EN: r.reasonsEn.join(' | '),
+        })),
+      ),
+      'Lot_Closure',
     );
   }
 

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Play, Send } from 'lucide-react';
+import { CheckCircle2, Play, Send, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   inferDefaultSpecLimits,
   type CapabilityResult,
   type InferredSpecLimits,
 } from '../analysis/capability';
+import type { MsaGateEvaluation, QualityCharacteristic } from '../analysis/qualityClosure';
 import {
   DEFAULT_BRIDGE_CONFIG,
   runCapabilityContract,
@@ -15,10 +16,14 @@ import type { AnomalyHandoffPayload } from '../lib/anomalyHandoff';
 import { extractNumericSeries, type DataTable } from '../lib/dataLoader';
 import { CapabilityHistogramCanvas } from './CanvasCharts';
 import { NumberInput } from './NumberInput';
+import type { TabKey } from './Sidebar';
 
 interface CapabilityTabProps {
   table: DataTable;
   bridgeConfig?: BridgeConfig;
+  characteristic?: QualityCharacteristic | null;
+  msaGate?: MsaGateEvaluation | null;
+  onNavigate?: (tab: TabKey) => void;
   lang: 'zh' | 'en';
   onResult: (res: CapabilityResult, column: string) => void;
   onDispatchAnomalyTo8D?: (payload: AnomalyHandoffPayload) => void;
@@ -27,6 +32,9 @@ interface CapabilityTabProps {
 export const CapabilityTab: React.FC<CapabilityTabProps> = ({
   table,
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
+  characteristic = null,
+  msaGate = null,
+  onNavigate,
   lang,
   onResult,
   onDispatchAnomalyTo8D,
@@ -248,6 +256,60 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
 
         {result && (
           <div className="space-y-4">
+            {characteristic && msaGate && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                  !msaGate.releaseAllowed
+                    ? 'border-[#E00000]/50 bg-[#E00000]/10 text-[#FF8A8A]'
+                    : msaGate.status === 'marginal'
+                      ? 'border-[#C4922A]/45 bg-[#C4922A]/10 text-[#E5B85C]'
+                      : msaGate.status === 'pass'
+                        ? 'border-[#3E9B68]/40 bg-[#3E9B68]/10 text-[#3E9B68]'
+                        : 'border-[#333333] bg-[#1C1C1C] text-[#A3A3A3]'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  {!msaGate.releaseAllowed ? (
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                  ) : (
+                    <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                  )}
+                  <div>
+                    <div className="font-medium">
+                      {!msaGate.releaseAllowed
+                        ? lang === 'zh'
+                          ? `量具门禁拦截 · 能力数值仅限复核，不得作为放行依据 (${characteristic.gageId ?? characteristic.name})`
+                          : `MSA Gate Blocked · Capability Values for Review Only — Not Valid for Release (${characteristic.gageId ?? characteristic.name})`
+                        : lang === 'zh'
+                          ? `绑定特性：${characteristic.name} · ${characteristic.gageId ?? '量具'}`
+                          : `Characteristic: ${characteristic.name} · ${characteristic.gageId ?? 'Gage'}`}
+                    </div>
+                    <div className="mt-0.5 text-[11px] opacity-85">
+                      {lang === 'zh' ? msaGate.evidenceNoteZh : msaGate.evidenceNoteEn}
+                    </div>
+                  </div>
+                </div>
+                {onNavigate && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('msa')}
+                      className="rounded-md border border-current/30 px-2 py-1 text-[11px] hover:bg-white/5"
+                    >
+                      MSA
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('lot_closure')}
+                      className="rounded-md border border-current/30 px-2 py-1 text-[11px] hover:bg-white/5"
+                    >
+                      {lang === 'zh' ? '批次闭环' : 'Lot Closure'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-medium text-[#EDEDED]">
@@ -263,6 +325,12 @@ export const CapabilityTab: React.FC<CapabilityTabProps> = ({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {msaGate && !msaGate.releaseAllowed && (
+                  <div className="inline-flex items-center gap-1 rounded-lg border border-[#E00000]/55 bg-[#E00000]/15 px-2.5 py-1.5 text-xs font-semibold text-[#FF7B7B]">
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    <span>{lang === 'zh' ? '不可放行 / Hold' : 'Hold · Not for Release'}</span>
+                  </div>
+                )}
                 <div className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${gradeColor(result.grade)}`}>
                   {lang === 'zh'
                     ? `能力等级 ${result.grade} (${result.gradeLabelZh})`

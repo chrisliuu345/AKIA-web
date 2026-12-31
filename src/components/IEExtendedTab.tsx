@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRightLeft, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, ArrowRightLeft, Plus, Trash2 } from 'lucide-react';
+import type { ProcessStep } from '../analysis/ie';
+import { timeStudyToLineProcesses } from '../analysis/qualityClosure';
 import {
   createSampleSMEDSteps,
   createSampleTimeStudyElements,
@@ -14,12 +16,18 @@ import { SMEDComparisonCanvas } from './QualityIECharts';
 
 interface IEExtendedTabProps {
   bridgeConfig: BridgeConfig;
+  onPushToLineBalance?: (
+    processes: ProcessStep[],
+    recommendedTaktSec: number,
+    tsResult: TimeStudyResult,
+  ) => void;
   lang: 'zh' | 'en';
   onHistoryRecord?: (label: string, summary: string) => void;
 }
 
 export const IEExtendedTab: React.FC<IEExtendedTabProps> = ({
   bridgeConfig,
+  onPushToLineBalance,
   lang,
   onHistoryRecord,
 }) => {
@@ -158,6 +166,23 @@ export const IEExtendedTab: React.FC<IEExtendedTabProps> = ({
               {lang === 'zh' ? 'SMED 快速换模' : 'SMED Changeover'}
             </button>
           </div>
+          {subMode === 'time_study' && onPushToLineBalance && tsResult && (
+            <button
+              type="button"
+              onClick={() => {
+                const { processes, recommendedTaktSec } = timeStudyToLineProcesses(
+                  tsResult,
+                  shiftHours,
+                  targetDaily,
+                );
+                onPushToLineBalance(processes, recommendedTaktSec, tsResult);
+              }}
+              className="akia-btn-primary flex items-center gap-1.5 rounded-lg bg-[#E8E8E8] px-3 py-1.5 text-xs font-medium text-[#171717] hover:bg-[#F4F4F4]"
+            >
+              <span>{lang === 'zh' ? '推送标准工时至线平衡' : 'Push ST to Line Balance'}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={logSummary}

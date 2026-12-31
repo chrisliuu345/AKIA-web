@@ -6,6 +6,11 @@ import type { CleaningLogEntry } from '../analysis/dataExplorer';
 import type { ControlPlanRow, FMEAItem } from '../analysis/fmea';
 import { getFmeaStats } from '../analysis/fmea';
 import type { LineBalanceResult, OEEResult, ProcessStep, ResourceRow } from '../analysis/ie';
+import type {
+  LotClosureSummary,
+  MsaGateConfig,
+  QualityCharacteristic,
+} from '../analysis/qualityClosure';
 import type { EightDStep, FishboneData } from '../analysis/qualityEngineering';
 import type { SPCResult } from '../analysis/spc';
 import { analyzeVSM, type VSMConfig } from '../analysis/vsmEngine';
@@ -31,6 +36,9 @@ interface DashboardTabProps {
   eightD?: EightDStep[];
   fishbone?: FishboneData;
   cleaningLog?: CleaningLogEntry[];
+  characteristics?: QualityCharacteristic[];
+  msaGateConfig?: MsaGateConfig;
+  lotClosureSummary?: LotClosureSummary | null;
   onNavigate: (tab: TabKey) => void;
   onNotify?: (msg: string) => void;
   lang: 'zh' | 'en';
@@ -50,6 +58,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
   eightD,
   fishbone,
   cleaningLog,
+  characteristics,
+  msaGateConfig,
+  lotClosureSummary,
   onNavigate,
   onNotify,
   lang,
@@ -80,6 +91,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     eightD,
     fishbone,
     cleaningLogCount: cleaningLog?.length ?? 0,
+    characteristics,
+    msaGateConfig,
+    lotClosureSummary,
   };
 
   const handlePrintPdf = () => {
@@ -119,6 +133,9 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
               fishbone: fishbone ?? null,
             }
           : null,
+      lotClosure: lotClosureSummary ?? null,
+      characteristics: characteristics ?? [],
+      msaGateConfig: msaGateConfig ?? null,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -148,17 +165,40 @@ export const DashboardTab: React.FC<DashboardTabProps> = ({
     });
   }
   if (capResult && capResult.cpk !== null) {
+    const msaBlocked = lotClosureSummary?.msaGate && !lotClosureSummary.msaGate.releaseAllowed;
     findings.push({
-      level: capResult.cpk >= 1.33 ? 'ok' : capResult.cpk >= 1.0 ? 'warn' : 'bad',
+      level: msaBlocked ? 'bad' : capResult.cpk >= 1.33 ? 'ok' : capResult.cpk >= 1.0 ? 'warn' : 'bad',
       title:
         lang === 'zh'
-          ? `过程能力 Cpk = ${capResult.cpk.toFixed(3)} (${capResult.grade} · ${capResult.gradeLabelZh})`
-          : `Process Capability Cpk = ${capResult.cpk.toFixed(3)} (Grade ${capResult.grade} · ${capResult.gradeLabelEn})`,
-      detail:
-        lang === 'zh'
+          ? `过程能力 Cpk = ${capResult.cpk.toFixed(3)} (${capResult.grade} · ${capResult.gradeLabelZh})${msaBlocked ? ' · 量具门禁拦截不可放行' : ''}`
+          : `Process Capability Cpk = ${capResult.cpk.toFixed(3)} (Grade ${capResult.grade} · ${capResult.gradeLabelEn})${msaBlocked ? ' · MSA Gate Hold' : ''}`,
+      detail: msaBlocked
+        ? lang === 'zh'
+          ? `${lotClosureSummary.msaGate.evidenceNoteZh} | Cp = ${capResult.cp?.toFixed(3) ?? '—'}`
+          : `${lotClosureSummary.msaGate.evidenceNoteEn} | Cp = ${capResult.cp?.toFixed(3) ?? '—'}`
+        : lang === 'zh'
           ? `Cp = ${capResult.cp?.toFixed(3) ?? '—'} · PPM = ${capResult.ppmTotal.toFixed(1)} · 预期良率 = ${capResult.expectedYieldOverall.toFixed(2)}%`
           : `Cp = ${capResult.cp?.toFixed(3) ?? '—'} · PPM = ${capResult.ppmTotal.toFixed(1)} · Yield = ${capResult.expectedYieldOverall.toFixed(2)}%`,
       target: 'capability',
+    });
+  }
+  if (lotClosureSummary) {
+    findings.push({
+      level:
+        lotClosureSummary.rejectCount > 0 || !lotClosureSummary.msaGate.releaseAllowed
+          ? 'bad'
+          : lotClosureSummary.holdCount > 0
+            ? 'warn'
+            : 'ok',
+      title:
+        lang === 'zh'
+          ? `批次判定闭环：放行 ${lotClosureSummary.releaseCount} / 挂起 ${lotClosureSummary.holdCount} / 拒收 ${lotClosureSummary.rejectCount} (共 ${lotClosureSummary.totalLots} 批)`
+          : `Lot Closure: ${lotClosureSummary.releaseCount} Release / ${lotClosureSummary.holdCount} Hold / ${lotClosureSummary.rejectCount} Reject (${lotClosureSummary.totalLots} lots)`,
+      detail:
+        lang === 'zh'
+          ? `特性：${lotClosureSummary.characteristicName} · ${lotClosureSummary.msaGate.reasonZh}`
+          : `Characteristic: ${lotClosureSummary.characteristicName} · ${lotClosureSummary.msaGate.reasonEn}`,
+      target: 'lot_closure',
     });
   }
   if (oeeResult?.overall) {

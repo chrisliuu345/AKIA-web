@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { ArrowRight, ArrowUpDown, Download, FileSpreadsheet, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpDown,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import {
   calcRpn,
   createDefaultFmea,
@@ -10,12 +19,19 @@ import {
 } from '../analysis/fmea';
 import { RPN_HIGH } from '../analysis/constants';
 import {
+  DEFAULT_MSA_GATE_CONFIG,
+  evaluateMsaGate,
+  type MsaGateConfig,
+  type QualityCharacteristic,
+} from '../analysis/qualityClosure';
+import {
   DEFAULT_BRIDGE_CONFIG,
   runFmeaControlPlanContract,
   type BridgeConfig,
 } from '../api/akiaClient';
 import { exportRecordsToCsv, exportRecordsToExcel } from '../lib/reportExporter';
 import { NumberInput } from './NumberInput';
+import type { TabKey } from './Sidebar';
 
 interface FMEATabProps {
   modeView: 'fmea' | 'control_plan';
@@ -23,6 +39,11 @@ interface FMEATabProps {
   onChangeItems: (items: FMEAItem[]) => void;
   controlPlan: ControlPlanRow[];
   onGenerateControlPlan: (rows: ControlPlanRow[]) => void;
+  characteristics?: QualityCharacteristic[];
+  msaGateConfig?: MsaGateConfig;
+  numericColumns?: string[];
+  onChangeCharacteristics?: (next: QualityCharacteristic[]) => void;
+  onNavigate?: (tab: TabKey) => void;
   bridgeConfig?: BridgeConfig;
   lang: 'zh' | 'en';
 }
@@ -33,6 +54,11 @@ export const FMEATab: React.FC<FMEATabProps> = ({
   onChangeItems,
   controlPlan,
   onGenerateControlPlan,
+  characteristics = [],
+  msaGateConfig = DEFAULT_MSA_GATE_CONFIG,
+  numericColumns = [],
+  onChangeCharacteristics,
+  onNavigate,
   bridgeConfig = DEFAULT_BRIDGE_CONFIG,
   lang,
 }) => {
@@ -79,6 +105,37 @@ export const FMEATab: React.FC<FMEATabProps> = ({
     onGenerateControlPlan(rows);
   };
 
+  const bindRowColumn = (row: ControlPlanRow, col: string) => {
+    if (!onChangeCharacteristics) return;
+    const existing = characteristics.find((c) => c.controlPlanOpNo === row.opNo);
+    if (existing) {
+      onChangeCharacteristics(
+        characteristics.map((c) =>
+          c.id === existing.id ? { ...c, measurementColumn: col || undefined } : c,
+        ),
+      );
+      return;
+    }
+    if (!col) return;
+    onChangeCharacteristics([
+      ...characteristics,
+      {
+        id: `char-${row.opNo}-${Date.now()}`,
+        name: `${row.opNo} ${row.characteristic}`,
+        controlPlanOpNo: row.opNo,
+        measurementColumn: col,
+        gageId: row.evaluationMethod || 'CMM / 量具',
+        usl: null,
+        lsl: null,
+        target: null,
+        ucl: null,
+        cl: null,
+        lcl: null,
+        latestMsa: null,
+      },
+    ]);
+  };
+
   if (modeView === 'control_plan') {
     return (
       <div className="h-full overflow-y-auto p-5">
@@ -89,8 +146,8 @@ export const FMEATab: React.FC<FMEATabProps> = ({
             </h2>
             <p className="text-xs text-[#737373]">
               {lang === 'zh'
-                ? 'FMEA → 控制计划自动联动：按严重度 S 自动映射抽样频率与反应计划'
-                : 'Auto-linked from high-risk FMEA rows (FMEA → CP chain)'}
+                ? 'FMEA → 控制计划 → 质量特性绑定（联动规格限、SPC 控制限与 MSA 量具门禁）'
+                : 'Auto-linked FMEA → Control Plan → Characteristic binding (specs, SPC limits & MSA gate)'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -168,26 +225,132 @@ export const FMEATab: React.FC<FMEATabProps> = ({
                   <th className="px-3 py-2.5">{lang === 'zh' ? '工序号' : 'OP'}</th>
                   <th className="px-3 py-2.5">{lang === 'zh' ? '工序名称' : 'Process'}</th>
                   <th className="px-3 py-2.5">{lang === 'zh' ? '控制特性' : 'Characteristic'}</th>
-                  <th className="px-3 py-2.5">{lang === 'zh' ? '样本量' : 'Sample'}</th>
-                  <th className="px-3 py-2.5">{lang === 'zh' ? '抽样频率' : 'Frequency'}</th>
-                  <th className="px-3 py-2.5">{lang === 'zh' ? '控制方法' : 'Control Method'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '绑定列 & 规格限' : 'Column & Specs'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? 'SPC 控制限' : 'SPC Limits'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '量具状态 (MSA)' : 'MSA Gate'}</th>
+                  <th className="px-3 py-2.5">{lang === 'zh' ? '样本 / 频率' : 'Sample / Freq'}</th>
                   <th className="px-3 py-2.5">{lang === 'zh' ? '反应计划' : 'Reaction Plan'}</th>
                   <th className="px-3 py-2.5">RPN</th>
+                  <th className="px-3 py-2.5 text-right">{lang === 'zh' ? '联动' : 'Links'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222222] tabular-nums">
-                {controlPlan.map((row) => (
-                  <tr key={row.opNo} className="hover:bg-[#1C1C1C]">
-                    <td className="px-3 py-2 font-mono text-[#8EABEA]">{row.opNo}</td>
-                    <td className="px-3 py-2 font-medium text-[#EDEDED]">{row.processName}</td>
-                    <td className="px-3 py-2 text-[#EDEDED]">{row.characteristic}</td>
-                    <td className="px-3 py-2 text-[#A3A3A3]">{row.sampleSize}</td>
-                    <td className="px-3 py-2 text-[#A3A3A3]">{row.frequency}</td>
-                    <td className="px-3 py-2 text-[#D4D4D4]">{row.controlMethod}</td>
-                    <td className="px-3 py-2 text-[#C4922A]">{row.reactionPlan}</td>
-                    <td className="px-3 py-2 font-semibold text-[#E00000]">{row.sourceRpn}</td>
-                  </tr>
-                ))}
+                {controlPlan.map((row) => {
+                  const char = characteristics.find((c) => c.controlPlanOpNo === row.opNo) ?? null;
+                  const gate = char ? evaluateMsaGate(char.latestMsa ?? null, msaGateConfig) : null;
+                  const gateCls = !gate
+                    ? 'border-[#333333] bg-[#1C1C1C] text-[#737373]'
+                    : gate.status === 'blocked'
+                      ? 'border-[#E00000]/45 bg-[#E00000]/12 text-[#FF7B7B]'
+                      : gate.status === 'marginal'
+                        ? 'border-[#C4922A]/45 bg-[#C4922A]/12 text-[#E5B85C]'
+                        : gate.status === 'pass'
+                          ? 'border-[#3E9B68]/45 bg-[#3E9B68]/12 text-[#3E9B68]'
+                          : 'border-[#333333] bg-[#242424] text-[#A3A3A3]';
+                  return (
+                    <tr key={row.opNo} className="hover:bg-[#1C1C1C]">
+                      <td className="px-3 py-2 font-mono text-[#8EABEA]">{row.opNo}</td>
+                      <td className="px-3 py-2 font-medium text-[#EDEDED]">{row.processName}</td>
+                      <td className="px-3 py-2 text-[#EDEDED]">
+                        <div>{row.characteristic}</div>
+                        <div className="text-[10px] text-[#737373]">{row.controlMethod}</div>
+                      </td>
+                      <td className="px-3 py-2">
+                        {onChangeCharacteristics && numericColumns.length > 0 ? (
+                          <select
+                            value={char?.measurementColumn ?? ''}
+                            onChange={(e) => bindRowColumn(row, e.target.value)}
+                            className="mb-1 rounded border border-[#333333] bg-[#141414] px-1.5 py-0.5 text-[11px] text-[#EDEDED]"
+                          >
+                            <option value="">{lang === 'zh' ? '未绑定列' : 'Unbound'}</option>
+                            {numericColumns.map((col) => (
+                              <option key={col} value={col}>
+                                {col}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="text-[11px] text-[#D4D4D4]">{char?.measurementColumn ?? '—'}</div>
+                        )}
+                        <div className="text-[10px] text-[#737373]">
+                          {char && (char.lsl !== null || char.usl !== null)
+                            ? `[${char.lsl ?? '—'}, ${char.usl ?? '—'}]`
+                            : row.specLimit}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[10px] text-[#A3A3A3]">
+                        {char && char.cl != null ? (
+                          <>
+                            <div>UCL {char.ucl?.toFixed(3) ?? '—'}</div>
+                            <div className="text-[#3E9B68]">CL {char.cl.toFixed(3)}</div>
+                            <div>LCL {char.lcl?.toFixed(3) ?? '—'}</div>
+                          </>
+                        ) : (
+                          <span className="text-[#737373]">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${gateCls}`}>
+                          {gate && !gate.releaseAllowed ? (
+                            <ShieldAlert className="h-3 w-3" />
+                          ) : (
+                            <ShieldCheck className="h-3 w-3" />
+                          )}
+                          <span>
+                            {!gate
+                              ? lang === 'zh' ? '未绑定' : 'None'
+                              : gate.status === 'blocked'
+                                ? lang === 'zh' ? '拦截' : 'Blocked'
+                                : gate.status === 'marginal'
+                                  ? `%SV ${gate.pctStudyVar?.toFixed(1)}%`
+                                  : gate.status === 'pass'
+                                    ? lang === 'zh' ? '合格' : 'Pass'
+                                    : lang === 'zh' ? '未测' : 'Unverified'}
+                          </span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-[#A3A3A3]">
+                        {row.sampleSize} / {row.frequency}
+                      </td>
+                      <td className="px-3 py-2 text-[#C4922A]">{row.reactionPlan}</td>
+                      <td className="px-3 py-2 font-semibold text-[#E00000]">{row.sourceRpn}</td>
+                      <td className="px-3 py-2 text-right">
+                        {onNavigate && (
+                          <div className="flex justify-end gap-1 text-[10px]">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('spc')}
+                              className="rounded border border-[#333333] bg-[#1C1C1C] px-1.5 py-0.5 text-[#8EABEA] hover:border-[#4F73DC]"
+                            >
+                              SPC
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('capability')}
+                              className="rounded border border-[#333333] bg-[#1C1C1C] px-1.5 py-0.5 text-[#EDEDED] hover:border-[#5C5C5C]"
+                            >
+                              Cpk
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('msa')}
+                              className="rounded border border-[#333333] bg-[#1C1C1C] px-1.5 py-0.5 text-[#A3A3A3] hover:border-[#5C5C5C]"
+                            >
+                              MSA
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('lot_closure')}
+                              className="rounded border border-[#333333] bg-[#1C1C1C] px-1.5 py-0.5 text-[#3E9B68] hover:border-[#3E9B68]"
+                            >
+                              {lang === 'zh' ? '批次' : 'Lot'}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

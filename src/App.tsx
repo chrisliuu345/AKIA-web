@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Cpu, Download, FileSpreadsheet, Lock, Monitor, Server, Upload } from 'lucide-react';
 import type * as XLSX from 'xlsx';
 import {
@@ -6,7 +6,7 @@ import {
   inferDefaultSpecLimits,
   type CapabilityResult,
 } from './analysis/capability';
-import { cloneDataTable } from './analysis/dataExplorer';
+import { cloneDataTable, type CleaningLogEntry } from './analysis/dataExplorer';
 import {
   createDefaultFmea,
   generateControlPlanRows,
@@ -22,10 +22,24 @@ import {
   type ResourceRow,
 } from './analysis/ie';
 import {
+  analyzeLotClosure,
+  createDefaultCharacteristics,
+  DEFAULT_MSA_GATE_CONFIG,
+  evaluateMsaGate,
+  extractUniqueLots,
+  findCharacteristicForColumn,
+  type LineBalanceBaseline,
+  type LotAqlRecord,
+  type MsaConclusionSnapshot,
+  type MsaGateConfig,
+  type QualityCharacteristic,
+} from './analysis/qualityClosure';
+import {
   createSampleEightD,
   createSampleFishbone,
   type EightDStep,
   type FishboneData,
+  type TimeStudyResult,
 } from './analysis/qualityEngineering';
 import { analyzeSPC, type SPCResult } from './analysis/spc';
 import { createMachiningVSMTemplate, type VSMConfig } from './analysis/vsmEngine';
@@ -35,32 +49,12 @@ import {
   type BridgeConfig,
   type BridgeHealthResult,
 } from './api/akiaClient';
-import { AQLTab } from './components/AQLTab';
-import { BridgeSettingsModal } from './components/BridgeSettingsModal';
-import { CapabilityTab } from './components/CapabilityTab';
-import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { DashboardTab } from './components/DashboardTab';
-import { DataExplorerTab, type CleaningLogEntry } from './components/DataExplorerTab';
-import { DOETab } from './components/DOETab';
-import { FMEATab } from './components/FMEATab';
-import { HypothesisTab } from './components/HypothesisTab';
-import { IEExtendedTab } from './components/IEExtendedTab';
-import { LineBalanceTab } from './components/LineBalanceTab';
-import { LiveMonitorTab } from './components/LiveMonitorTab';
-import { MSATab } from './components/MSATab';
-import { OEETab } from './components/OEETab';
+import type { LoopMode } from './components/QualityLoopTab';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
-import { QualityLoopTab, type LoopMode } from './components/QualityLoopTab';
-import { RegressionTab } from './components/RegressionTab';
-import { ReliabilityTab } from './components/ReliabilityTab';
 import { Sidebar, type HistoryEntry, type TabKey } from './components/Sidebar';
-import { SPCTab } from './components/SPCTab';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
-import { UserGuideModal } from './components/UserGuideModal';
-import { VSMTab } from './components/VSMTab';
-import { WebAdapterTab } from './components/WebAdapterTab';
-import { WelcomePage, type RecentDatasetItem } from './components/WelcomePage';
+import type { RecentDatasetItem } from './components/WelcomePage';
 import { useTheme } from './hooks/useTheme';
 import type { AnomalyHandoffPayload } from './lib/anomalyHandoff';
 import {
@@ -72,17 +66,52 @@ import {
   sheetToDataTable,
   type DataTable,
 } from './lib/dataLoader';
-import {
-  DEFAULT_ESTIMATOR_OPTIONS,
-  INITIAL_MIGRATION_MODULES,
-  type EstimatorOptions,
-  type ModuleMigrationItem,
-  type SandboxEndpointId,
+import type {
+  EstimatorOptions,
+  ModuleMigrationItem,
+  SandboxEndpointId,
 } from './lib/webAdapterData';
 import {
   downloadWorkspaceSnapshot,
   parseWorkspaceSnapshot,
 } from './lib/workspaceSnapshot';
+
+function lazyNamed<T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
+  loader: () => Promise<T>,
+  key: K,
+) {
+  return React.lazy(() => loader().then((m) => ({ default: m[key] })));
+}
+
+const WelcomePage = lazyNamed(() => import('./components/WelcomePage'), 'WelcomePage');
+const DataExplorerTab = lazyNamed(() => import('./components/DataExplorerTab'), 'DataExplorerTab');
+const SPCTab = lazyNamed(() => import('./components/SPCTab'), 'SPCTab');
+const CapabilityTab = lazyNamed(() => import('./components/CapabilityTab'), 'CapabilityTab');
+const AQLTab = lazyNamed(() => import('./components/AQLTab'), 'AQLTab');
+const LotClosureTab = lazyNamed(() => import('./components/LotClosureTab'), 'LotClosureTab');
+const OEETab = lazyNamed(() => import('./components/OEETab'), 'OEETab');
+const LineBalanceTab = lazyNamed(() => import('./components/LineBalanceTab'), 'LineBalanceTab');
+const IEExtendedTab = lazyNamed(() => import('./components/IEExtendedTab'), 'IEExtendedTab');
+const VSMTab = lazyNamed(() => import('./components/VSMTab'), 'VSMTab');
+const FMEATab = lazyNamed(() => import('./components/FMEATab'), 'FMEATab');
+const QualityLoopTab = lazyNamed(() => import('./components/QualityLoopTab'), 'QualityLoopTab');
+const MSATab = lazyNamed(() => import('./components/MSATab'), 'MSATab');
+const HypothesisTab = lazyNamed(() => import('./components/HypothesisTab'), 'HypothesisTab');
+const RegressionTab = lazyNamed(() => import('./components/RegressionTab'), 'RegressionTab');
+const ReliabilityTab = lazyNamed(() => import('./components/ReliabilityTab'), 'ReliabilityTab');
+const DOETab = lazyNamed(() => import('./components/DOETab'), 'DOETab');
+const LiveMonitorTab = lazyNamed(() => import('./components/LiveMonitorTab'), 'LiveMonitorTab');
+const DashboardTab = lazyNamed(() => import('./components/DashboardTab'), 'DashboardTab');
+const WebAdapterTab = lazyNamed(() => import('./components/WebAdapterTab'), 'WebAdapterTab');
+const BridgeSettingsModal = lazyNamed(
+  () => import('./components/BridgeSettingsModal'),
+  'BridgeSettingsModal',
+);
+const CommandPaletteModal = lazyNamed(
+  () => import('./components/CommandPaletteModal'),
+  'CommandPaletteModal',
+);
+const UserGuideModal = lazyNamed(() => import('./components/UserGuideModal'), 'UserGuideModal');
 
 const RECENT_STORAGE_KEY = 'akia_recent_datasets_v1';
 const LANG_STORAGE_KEY = 'akia_web_lang_v1';
@@ -92,6 +121,7 @@ const VALID_TABS: TabKey[] = [
   'spc',
   'capability',
   'aql',
+  'lot_closure',
   'oee',
   'line_balance',
   'ie_extended',
@@ -148,10 +178,20 @@ export default function App() {
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [oeeResources, setOeeResources] = useState<ResourceRow[]>(() => createSampleOEEResources());
   const [lineProcesses, setLineProcesses] = useState<ProcessStep[]>(() => createSampleLineProcesses());
-  const [fmeaItems, setFmeaItems] = useState<FMEAItem[]>(() => createDefaultFmea('pfmea'));
-  const [controlPlan, setControlPlan] = useState<ControlPlanRow[]>(() =>
-    generateControlPlanRows(createDefaultFmea('pfmea')),
+  const [lineBalanceTakt, setLineBalanceTakt] = useState<number | null>(null);
+  const [lineBalanceBaseline, setLineBalanceBaseline] = useState<LineBalanceBaseline | null>(null);
+
+  const [initialFmea] = useState<FMEAItem[]>(() => createDefaultFmea('pfmea'));
+  const [initialControlPlan] = useState<ControlPlanRow[]>(() => generateControlPlanRows(initialFmea));
+  const [fmeaItems, setFmeaItems] = useState<FMEAItem[]>(initialFmea);
+  const [controlPlan, setControlPlan] = useState<ControlPlanRow[]>(initialControlPlan);
+
+  // Phase 7: Quality Characteristic Closure, Configurable MSA Gate & Lot AQL Records
+  const [characteristics, setCharacteristics] = useState<QualityCharacteristic[]>(() =>
+    createDefaultCharacteristics(initialControlPlan, initialDataset),
   );
+  const [msaGateConfig, setMsaGateConfig] = useState<MsaGateConfig>(DEFAULT_MSA_GATE_CONFIG);
+  const [lotAqlRecords, setLotAqlRecords] = useState<LotAqlRecord[]>([]);
 
   // Lifted Quality Loop (8D + 6M Fishbone) state for cross-module anomaly handoff
   const [fishbone, setFishbone] = useState<FishboneData>(() => createSampleFishbone());
@@ -162,9 +202,9 @@ export default function App() {
   // Interactive VSM canvas state
   const [vsmConfig, setVsmConfig] = useState<VSMConfig>(() => createMachiningVSMTemplate('zh'));
 
-  // Persisted session state for Web Adapter planner & API sandbox
-  const [adapterModules, setAdapterModules] = useState<ModuleMigrationItem[]>(() => INITIAL_MIGRATION_MODULES);
-  const [estimatorOpts, setEstimatorOpts] = useState<EstimatorOptions>(() => DEFAULT_ESTIMATOR_OPTIONS);
+  // Persisted session state for Web Adapter planner & API sandbox (lazy defaults inside WebAdapterTab)
+  const [adapterModules, setAdapterModules] = useState<ModuleMigrationItem[] | null>(null);
+  const [estimatorOpts, setEstimatorOpts] = useState<EstimatorOptions | null>(null);
   const [sandboxDrafts, setSandboxDrafts] = useState<Partial<Record<SandboxEndpointId, string>>>({});
 
   // Cached latest analysis outputs for Dashboard & Smart Diagnosis
@@ -307,6 +347,71 @@ export default function App() {
     [lang, pushHistory, showToast],
   );
 
+  const handleBindMsaToCharacteristic = useCallback(
+    (charId: string, msa: MsaConclusionSnapshot) => {
+      setCharacteristics((prev) =>
+        prev.map((ch) => (ch.id === charId ? { ...ch, latestMsa: msa } : ch)),
+      );
+      const gate = evaluateMsaGate(msa, msaGateConfig);
+      showToast(
+        lang === 'zh'
+          ? `已绑定 MSA 结论 (%SV ${msa.pctStudyVar.toFixed(1)}%, ndc ${msa.ndc}) · ${gate.releaseAllowed ? '允许放行' : '门禁拦截不可放行'}`
+          : `Bound MSA (%SV ${msa.pctStudyVar.toFixed(1)}%, ndc ${msa.ndc}) · ${gate.releaseAllowed ? 'Release eligible' : 'Gate blocked'}`,
+      );
+    },
+    [msaGateConfig, lang, showToast],
+  );
+
+  const handleRecordLotAql = useCallback(
+    (record: LotAqlRecord) => {
+      setLotAqlRecords((prev) => {
+        const key = record.lotId.trim().toLowerCase();
+        const rest = prev.filter((r) => r.lotId.trim().toLowerCase() !== key);
+        return [record, ...rest];
+      });
+      showToast(
+        lang === 'zh'
+          ? `已记录批次 ${record.lotId} AQL 判定：${record.accepted ? '接收' : '拒收'}`
+          : `Recorded AQL verdict for ${record.lotId}: ${record.accepted ? 'ACCEPT' : 'REJECT'}`,
+      );
+    },
+    [lang, showToast],
+  );
+
+  const handlePushTimeStudyToLineBalance = useCallback(
+    (processes: ProcessStep[], recommendedTaktSec: number, tsResult: TimeStudyResult) => {
+      const currentAnalysis = analyzeLineBalance(processes, recommendedTaktSec);
+      setLineBalanceBaseline({
+        capturedAt: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+        source: 'time_study',
+        labelZh: `工时研究 ST=${tsResult.totalStandardTimeSec.toFixed(1)}s`,
+        labelEn: `Time Study ST=${tsResult.totalStandardTimeSec.toFixed(1)}s`,
+        takt: currentAnalysis.takt,
+        stationCount: currentAnalysis.current.stationCount,
+        balancedStationCount: currentAnalysis.balanced.stationCount,
+        balanceRate: currentAnalysis.balanced.balanceRate,
+        bottleneckId: currentAnalysis.current.bottleneckId,
+        bottleneckCt: currentAnalysis.current.maxCt,
+        totalCt: currentAnalysis.current.totalCt,
+        processCount: processes.length,
+      });
+      setLineProcesses(processes);
+      setLineBalanceTakt(recommendedTaktSec);
+      setActiveTab('line_balance');
+      pushHistory(
+        'line_balance',
+        'ST → LB',
+        `${processes.length} ops · Takt ${recommendedTaktSec}s`,
+      );
+      showToast(
+        lang === 'zh'
+          ? `已将 ${processes.length} 项标准工时带入线平衡并记录基线 (推荐节拍 ${recommendedTaktSec}s)`
+          : `Pushed ${processes.length} Standard Time elements to Line Balance with baseline (Takt ${recommendedTaktSec}s)`,
+      );
+    },
+    [lang, pushHistory, showToast],
+  );
+
   const recordRecent = useCallback((ds: DataTable) => {
     setRecentItems((prev) => {
       const next: RecentDatasetItem[] = [
@@ -397,6 +502,33 @@ export default function App() {
     }
   }, [table]);
 
+  const primaryCol = table.numericColumns[0] ?? table.columns[0] ?? '';
+  const activeCharacteristic = useMemo(
+    () => findCharacteristicForColumn(characteristics, primaryCol) ?? characteristics[0] ?? null,
+    [characteristics, primaryCol],
+  );
+  const activeMsaGate = useMemo(
+    () =>
+      activeCharacteristic
+        ? evaluateMsaGate(activeCharacteristic.latestMsa ?? null, msaGateConfig)
+        : null,
+    [activeCharacteristic, msaGateConfig],
+  );
+  const lotClosureSummary = useMemo(
+    () =>
+      analyzeLotClosure({
+        table,
+        measurementColumn: activeCharacteristic?.measurementColumn || primaryCol,
+        characteristic: activeCharacteristic,
+        msaGateConfig,
+        spcResult,
+        aqlRecords: lotAqlRecords,
+        eightD,
+      }),
+    [table, activeCharacteristic, primaryCol, msaGateConfig, spcResult, lotAqlRecords, eightD],
+  );
+  const availableLots = useMemo(() => extractUniqueLots(table), [table]);
+
   const handleUploadFile = async (file: File) => {
     try {
       const parsed = await parseSpreadsheetFile(file);
@@ -456,6 +588,10 @@ export default function App() {
       vsmConfig,
       fishbone,
       eightD,
+      characteristics,
+      msaGateConfig,
+      lotAqlRecords,
+      lineBalanceBaseline,
       bridgeConfig,
     });
     showToast(
@@ -478,6 +614,15 @@ export default function App() {
       if (snap.vsm_config) setVsmConfig(snap.vsm_config);
       if (snap.fishbone) setFishbone(snap.fishbone);
       if (snap.eight_d && snap.eight_d.length > 0) setEightD(snap.eight_d);
+      if (snap.characteristics && snap.characteristics.length > 0) {
+        setCharacteristics(snap.characteristics);
+      }
+      if (snap.msa_gate_config) setMsaGateConfig(snap.msa_gate_config);
+      if (snap.lot_aql_records) setLotAqlRecords(snap.lot_aql_records);
+      if (snap.line_balance_baseline) {
+        setLineBalanceBaseline(snap.line_balance_baseline);
+        setLineBalanceTakt(snap.line_balance_baseline.takt);
+      }
       if (snap.bridge_config) {
         setBridgeConfig(snap.bridge_config);
         saveBridgeConfig(snap.bridge_config);
@@ -515,6 +660,12 @@ export default function App() {
     }
     setActiveTab('dashboard');
   };
+
+  const fallbackLoader = (
+    <div className="flex h-full items-center justify-center text-xs text-[#737373]">
+      {lang === 'zh' ? '正在加载模块…' : 'Loading module…'}
+    </div>
+  );
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#141414] text-[#EDEDED]">
@@ -678,300 +829,365 @@ export default function App() {
           </header>
         )}
 
-        {/* Active Module Body */}
+        {/* Active Module Body (Lazy-loaded per tab) */}
         <main className="min-h-0 flex-1 overflow-hidden">
-          {activeTab === 'home' && (
-            <WelcomePage
-              lang={lang}
-              themePref={themePref}
-              resolvedTheme={resolvedTheme}
-              onChangeTheme={setThemePref}
-              onUploadFile={handleUploadFile}
-              onLoadSample={handleLoadSample}
-              onNavigate={setActiveTab}
-              onOpenDiagnosis={handleOpenDiagnosis}
-              recentItems={recentItems}
-            />
-          )}
+          <Suspense fallback={fallbackLoader}>
+            {activeTab === 'home' && (
+              <WelcomePage
+                lang={lang}
+                themePref={themePref}
+                resolvedTheme={resolvedTheme}
+                onChangeTheme={setThemePref}
+                onUploadFile={handleUploadFile}
+                onLoadSample={handleLoadSample}
+                onNavigate={setActiveTab}
+                onOpenDiagnosis={handleOpenDiagnosis}
+                recentItems={recentItems}
+              />
+            )}
 
-          {activeTab === 'data_explorer' && (
-            <DataExplorerTab
-              table={table}
-              originalTable={originalTable}
-              cleaningLog={cleaningLog}
-              onApplyCleanedTable={handleApplyCleanedTable}
-              onRestoreOriginal={handleRestoreOriginalTable}
-              onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
-              onLoadSample={handleLoadSample}
-              theme={resolvedTheme}
-              lang={lang}
-              readOnly={readOnlyMode}
-            />
-          )}
+            {activeTab === 'data_explorer' && (
+              <DataExplorerTab
+                table={table}
+                originalTable={originalTable}
+                cleaningLog={cleaningLog}
+                onApplyCleanedTable={handleApplyCleanedTable}
+                onRestoreOriginal={handleRestoreOriginalTable}
+                onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
+                onLoadSample={handleLoadSample}
+                theme={resolvedTheme}
+                lang={lang}
+                readOnly={readOnlyMode}
+              />
+            )}
 
-          {activeTab === 'spc' && (
-            <SPCTab
-              table={table}
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
-              onResult={(res, col) => {
-                setSpcResult(res);
-                pushHistory(
-                  'spc',
-                  `SPC ${res.chartType} (${col})`,
-                  res.summary.inControl
-                    ? lang === 'zh'
-                      ? '受控'
-                      : 'OK'
-                    : lang === 'zh'
-                      ? `${res.summary.totalViolations} 判异`
-                      : `${res.summary.totalViolations} viol.`,
-                );
-              }}
-            />
-          )}
+            {activeTab === 'spc' && (
+              <SPCTab
+                table={table}
+                bridgeConfig={bridgeConfig}
+                characteristic={activeCharacteristic}
+                msaGate={activeMsaGate}
+                onNavigate={setActiveTab}
+                lang={lang}
+                onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
+                onResult={(res, col) => {
+                  setSpcResult(res);
+                  setCharacteristics((prev) =>
+                    prev.map((ch) =>
+                      ch.measurementColumn === col
+                        ? {
+                            ...ch,
+                            ucl: res.primaryChart.ucl,
+                            cl: res.primaryChart.cl,
+                            lcl: res.primaryChart.lcl,
+                          }
+                        : ch,
+                    ),
+                  );
+                  pushHistory(
+                    'spc',
+                    `SPC ${res.chartType} (${col})`,
+                    res.summary.inControl
+                      ? lang === 'zh'
+                        ? '受控'
+                        : 'OK'
+                      : lang === 'zh'
+                        ? `${res.summary.totalViolations} 判异`
+                        : `${res.summary.totalViolations} viol.`,
+                  );
+                }}
+              />
+            )}
 
-          {activeTab === 'capability' && (
-            <CapabilityTab
-              table={table}
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
-              onResult={(res, col) => {
-                setCapResult(res);
-                pushHistory(
-                  'capability',
-                  `${lang === 'zh' ? '过程能力' : 'Cap'} (${col})`,
-                  res.cpk !== null ? `Cpk ${res.cpk.toFixed(2)}` : res.grade,
-                );
-              }}
-            />
-          )}
+            {activeTab === 'capability' && (
+              <CapabilityTab
+                table={table}
+                bridgeConfig={bridgeConfig}
+                characteristic={activeCharacteristic}
+                msaGate={activeMsaGate}
+                onNavigate={setActiveTab}
+                lang={lang}
+                onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
+                onResult={(res, col) => {
+                  setCapResult(res);
+                  pushHistory(
+                    'capability',
+                    `${lang === 'zh' ? '过程能力' : 'Cap'} (${col})`,
+                    res.cpk !== null ? `Cpk ${res.cpk.toFixed(2)}` : res.grade,
+                  );
+                }}
+              />
+            )}
 
-          {activeTab === 'aql' && (
-            <AQLTab
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('aql', label, summary)}
-            />
-          )}
+            {activeTab === 'aql' && (
+              <AQLTab
+                bridgeConfig={bridgeConfig}
+                availableLots={availableLots}
+                onRecordLotAql={handleRecordLotAql}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('aql', label, summary)}
+              />
+            )}
 
-          {activeTab === 'oee' && (
-            <OEETab
-              resources={oeeResources}
-              onChangeResources={setOeeResources}
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onComputed={(res) => setOeeResult(res)}
-            />
-          )}
+            {activeTab === 'lot_closure' && (
+              <LotClosureTab
+                table={table}
+                controlPlan={controlPlan}
+                characteristics={characteristics}
+                onChangeCharacteristics={setCharacteristics}
+                msaGateConfig={msaGateConfig}
+                onChangeMsaGateConfig={setMsaGateConfig}
+                spcResult={spcResult}
+                lotAqlRecords={lotAqlRecords}
+                eightD={eightD}
+                onDispatchAnomalyTo8D={handleDispatchAnomalyTo8D}
+                onNavigate={setActiveTab}
+                lang={lang}
+              />
+            )}
 
-          {activeTab === 'line_balance' && (
-            <LineBalanceTab
-              processes={lineProcesses}
-              onChangeProcesses={setLineProcesses}
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onComputed={(res) => setLbResult(res)}
-            />
-          )}
+            {activeTab === 'oee' && (
+              <OEETab
+                resources={oeeResources}
+                onChangeResources={setOeeResources}
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onComputed={(res) => setOeeResult(res)}
+              />
+            )}
 
-          {activeTab === 'ie_extended' && (
-            <IEExtendedTab
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('ie_extended', label, summary)}
-            />
-          )}
+            {activeTab === 'line_balance' && (
+              <LineBalanceTab
+                processes={lineProcesses}
+                onChangeProcesses={setLineProcesses}
+                taktOverride={lineBalanceTakt}
+                baseline={lineBalanceBaseline}
+                onSaveBaseline={(b) => {
+                  setLineBalanceBaseline(b);
+                  showToast(lang === 'zh' ? '已保存线平衡改善基线' : 'Saved line balance baseline');
+                }}
+                onClearBaseline={() => setLineBalanceBaseline(null)}
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onComputed={(res) => setLbResult(res)}
+              />
+            )}
 
-          {activeTab === 'vsm' && (
-            <VSMTab
-              config={vsmConfig}
-              onChangeConfig={setVsmConfig}
-              theme={resolvedTheme}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('vsm', label, summary)}
-            />
-          )}
+            {activeTab === 'ie_extended' && (
+              <IEExtendedTab
+                bridgeConfig={bridgeConfig}
+                onPushToLineBalance={handlePushTimeStudyToLineBalance}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('ie_extended', label, summary)}
+              />
+            )}
 
-          {(activeTab === 'fmea' || activeTab === 'control_plan') && (
-            <FMEATab
-              modeView={activeTab}
-              items={fmeaItems}
-              onChangeItems={setFmeaItems}
-              controlPlan={controlPlan}
-              bridgeConfig={bridgeConfig}
-              onGenerateControlPlan={(rows) => {
-                setControlPlan(rows);
-                setActiveTab('control_plan');
-                pushHistory(
-                  'control_plan',
-                  'FMEA → CP',
-                  lang === 'zh' ? `${rows.length} 行` : `${rows.length} rows`,
-                );
-                showToast(
-                  lang === 'zh'
-                    ? `已从 FMEA 自动生成 ${rows.length} 条控制计划`
-                    : `Generated ${rows.length} Control Plan rows from FMEA`,
-                );
-              }}
-              lang={lang}
-            />
-          )}
+            {activeTab === 'vsm' && (
+              <VSMTab
+                config={vsmConfig}
+                onChangeConfig={setVsmConfig}
+                theme={resolvedTheme}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('vsm', label, summary)}
+              />
+            )}
 
-          {activeTab === 'quality_loop' && (
-            <QualityLoopTab
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              fishbone={fishbone}
-              onChangeFishbone={setFishbone}
-              eightD={eightD}
-              onChangeEightD={setEightD}
-              preferredSubMode={qualityLoopMode}
-              lastHandoff={lastAnomalyHandoff}
-              onHistoryRecord={(label, summary) => pushHistory('quality_loop', label, summary)}
-            />
-          )}
+            {(activeTab === 'fmea' || activeTab === 'control_plan') && (
+              <FMEATab
+                modeView={activeTab}
+                items={fmeaItems}
+                onChangeItems={setFmeaItems}
+                controlPlan={controlPlan}
+                characteristics={characteristics}
+                msaGateConfig={msaGateConfig}
+                numericColumns={table.numericColumns}
+                onChangeCharacteristics={setCharacteristics}
+                onNavigate={setActiveTab}
+                bridgeConfig={bridgeConfig}
+                onGenerateControlPlan={(rows) => {
+                  setControlPlan(rows);
+                  setActiveTab('control_plan');
+                  pushHistory(
+                    'control_plan',
+                    'FMEA → CP',
+                    lang === 'zh' ? `${rows.length} 行` : `${rows.length} rows`,
+                  );
+                  showToast(
+                    lang === 'zh'
+                      ? `已从 FMEA 自动生成 ${rows.length} 条控制计划`
+                      : `Generated ${rows.length} Control Plan rows from FMEA`,
+                  );
+                }}
+                lang={lang}
+              />
+            )}
 
-          {activeTab === 'msa' && (
-            <MSATab
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('msa', label, summary)}
-            />
-          )}
+            {activeTab === 'quality_loop' && (
+              <QualityLoopTab
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                fishbone={fishbone}
+                onChangeFishbone={setFishbone}
+                eightD={eightD}
+                onChangeEightD={setEightD}
+                preferredSubMode={qualityLoopMode}
+                lastHandoff={lastAnomalyHandoff}
+                onHistoryRecord={(label, summary) => pushHistory('quality_loop', label, summary)}
+              />
+            )}
 
-          {activeTab === 'hypothesis' && (
-            <HypothesisTab
-              table={table}
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('hypothesis', label, summary)}
-            />
-          )}
+            {activeTab === 'msa' && (
+              <MSATab
+                bridgeConfig={bridgeConfig}
+                characteristics={characteristics}
+                onBindMsaToCharacteristic={handleBindMsaToCharacteristic}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('msa', label, summary)}
+              />
+            )}
 
-          {activeTab === 'regression' && (
-            <RegressionTab
-              table={table}
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('regression', label, summary)}
-            />
-          )}
+            {activeTab === 'hypothesis' && (
+              <HypothesisTab
+                table={table}
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('hypothesis', label, summary)}
+              />
+            )}
 
-          {activeTab === 'reliability' && (
-            <ReliabilityTab
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('reliability', label, summary)}
-            />
-          )}
+            {activeTab === 'regression' && (
+              <RegressionTab
+                table={table}
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('regression', label, summary)}
+              />
+            )}
 
-          {activeTab === 'doe' && (
-            <DOETab
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onHistoryRecord={(label, summary) => pushHistory('doe', label, summary)}
-            />
-          )}
+            {activeTab === 'reliability' && (
+              <ReliabilityTab
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('reliability', label, summary)}
+              />
+            )}
 
-          {activeTab === 'live_monitor' && (
-            <LiveMonitorTab
-              lang={lang}
-              bridgeConfig={bridgeConfig}
-              kioskMode={kioskMode}
-              onToggleKiosk={handleToggleKiosk}
-              readOnlyMode={readOnlyMode}
-              onToggleReadOnly={() => setReadOnlyMode((r) => !r)}
-              onOpenBridgeSettings={() => setBridgeModalOpen(true)}
-              onNotify={showToast}
-            />
-          )}
+            {activeTab === 'doe' && (
+              <DOETab
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onHistoryRecord={(label, summary) => pushHistory('doe', label, summary)}
+              />
+            )}
 
-          {activeTab === 'dashboard' && (
-            <DashboardTab
-              table={table}
-              spcResult={spcResult}
-              capResult={capResult}
-              oeeResult={oeeResult}
-              oeeResources={oeeResources}
-              lbResult={lbResult}
-              lineProcesses={lineProcesses}
-              fmeaItems={fmeaItems}
-              controlPlan={controlPlan}
-              vsmConfig={vsmConfig}
-              eightD={eightD}
-              fishbone={fishbone}
-              cleaningLog={cleaningLog}
-              onNavigate={setActiveTab}
-              onNotify={showToast}
-              lang={lang}
-            />
-          )}
+            {activeTab === 'live_monitor' && (
+              <LiveMonitorTab
+                lang={lang}
+                bridgeConfig={bridgeConfig}
+                kioskMode={kioskMode}
+                onToggleKiosk={handleToggleKiosk}
+                readOnlyMode={readOnlyMode}
+                onToggleReadOnly={() => setReadOnlyMode((r) => !r)}
+                onOpenBridgeSettings={() => setBridgeModalOpen(true)}
+                onNotify={showToast}
+              />
+            )}
 
-          {activeTab === 'web_adapter' && (
-            <WebAdapterTab
-              liveData={{
-                table,
-                oeeResources,
-                lineProcesses,
-                fmeaItems,
-              }}
-              modules={adapterModules}
-              onChangeModules={setAdapterModules}
-              estimatorOpts={estimatorOpts}
-              onChangeEstimatorOpts={setEstimatorOpts}
-              sandboxDrafts={sandboxDrafts}
-              onChangeSandboxDraft={(id, text) =>
-                setSandboxDrafts((prev) => ({ ...prev, [id]: text }))
-              }
-              bridgeConfig={bridgeConfig}
-              lang={lang}
-              onNotify={showToast}
-            />
-          )}
+            {activeTab === 'dashboard' && (
+              <DashboardTab
+                table={table}
+                spcResult={spcResult}
+                capResult={capResult}
+                oeeResult={oeeResult}
+                oeeResources={oeeResources}
+                lbResult={lbResult}
+                lineProcesses={lineProcesses}
+                fmeaItems={fmeaItems}
+                controlPlan={controlPlan}
+                vsmConfig={vsmConfig}
+                eightD={eightD}
+                fishbone={fishbone}
+                cleaningLog={cleaningLog}
+                characteristics={characteristics}
+                msaGateConfig={msaGateConfig}
+                lotClosureSummary={lotClosureSummary}
+                onNavigate={setActiveTab}
+                onNotify={showToast}
+                lang={lang}
+              />
+            )}
+
+            {activeTab === 'web_adapter' && (
+              <WebAdapterTab
+                liveData={{
+                  table,
+                  oeeResources,
+                  lineProcesses,
+                  fmeaItems,
+                }}
+                modules={adapterModules}
+                onChangeModules={setAdapterModules}
+                estimatorOpts={estimatorOpts}
+                onChangeEstimatorOpts={setEstimatorOpts}
+                sandboxDrafts={sandboxDrafts}
+                onChangeSandboxDraft={(id, text) =>
+                  setSandboxDrafts((prev) => ({ ...prev, [id]: text }))
+                }
+                bridgeConfig={bridgeConfig}
+                lang={lang}
+                onNotify={showToast}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
-      <BridgeSettingsModal
-        open={bridgeModalOpen}
-        config={bridgeConfig}
-        health={bridgeHealth}
-        lang={lang}
-        onClose={() => setBridgeModalOpen(false)}
-        onSaveConfig={handleSaveBridgeConfig}
-        onHealthUpdate={setBridgeHealth}
-        onExportSnapshot={handleExportSnapshot}
-        onImportSnapshotFile={handleImportSnapshotFile}
-      />
+      <Suspense fallback={null}>
+        {bridgeModalOpen && (
+          <BridgeSettingsModal
+            open={bridgeModalOpen}
+            config={bridgeConfig}
+            health={bridgeHealth}
+            lang={lang}
+            onClose={() => setBridgeModalOpen(false)}
+            onSaveConfig={handleSaveBridgeConfig}
+            onHealthUpdate={setBridgeHealth}
+            onExportSnapshot={handleExportSnapshot}
+            onImportSnapshotFile={handleImportSnapshotFile}
+          />
+        )}
 
-      <CommandPaletteModal
-        open={paletteOpen}
-        lang={lang}
-        onClose={() => setPaletteOpen(false)}
-        onNavigate={setActiveTab}
-        onOpenDiagnosis={handleOpenDiagnosis}
-        onLoadSample={handleLoadSample}
-        onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
-        onChangeTheme={(next) => {
-          setThemePref(next);
-          showToast(
-            lang === 'zh'
-              ? `界面主题已切换为：${next === 'dark' ? '深色' : next === 'light' ? '浅色' : '跟随系统'}`
-              : `Theme switched to: ${next}`,
-          );
-        }}
-        onOpenBridgeSettings={() => setBridgeModalOpen(true)}
-        onExportSnapshot={handleExportSnapshot}
-        onOpenGuide={() => setGuideOpen(true)}
-        onOpenTvKiosk={() => {
-          setActiveTab('live_monitor');
-          handleToggleKiosk();
-        }}
-      />
+        {paletteOpen && (
+          <CommandPaletteModal
+            open={paletteOpen}
+            lang={lang}
+            onClose={() => setPaletteOpen(false)}
+            onNavigate={setActiveTab}
+            onOpenDiagnosis={handleOpenDiagnosis}
+            onLoadSample={handleLoadSample}
+            onToggleLang={() => setLang((l) => (l === 'zh' ? 'en' : 'zh'))}
+            onChangeTheme={(next) => {
+              setThemePref(next);
+              showToast(
+                lang === 'zh'
+                  ? `界面主题已切换为：${next === 'dark' ? '深色' : next === 'light' ? '浅色' : '跟随系统'}`
+                  : `Theme switched to: ${next}`,
+              );
+            }}
+            onOpenBridgeSettings={() => setBridgeModalOpen(true)}
+            onExportSnapshot={handleExportSnapshot}
+            onOpenGuide={() => setGuideOpen(true)}
+            onOpenTvKiosk={() => {
+              setActiveTab('live_monitor');
+              handleToggleKiosk();
+            }}
+          />
+        )}
 
-      <UserGuideModal open={guideOpen} lang={lang} onClose={() => setGuideOpen(false)} />
+        {guideOpen && (
+          <UserGuideModal open={guideOpen} lang={lang} onClose={() => setGuideOpen(false)} />
+        )}
+      </Suspense>
 
       {/* Subtle AKIA Toast */}
       {toast && (

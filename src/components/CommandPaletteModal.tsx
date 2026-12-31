@@ -73,6 +73,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       nav('spc', 'SPC 控制图 (I-MR / XBar-R / XBar-S)', 'SPC Control Charts', '质量分析', 'Quality', 'spc nelson imr xbar'),
       nav('capability', '过程能力分析 (Cp / Cpk / Pp / Ppk)', 'Process Capability', '质量分析', 'Quality', 'cp cpk ppk capability ppm'),
       nav('aql', 'AQL 计数抽样检验 (ISO 2859-1)', 'AQL Sampling (ISO 2859-1)', '质量分析', 'Quality', 'aql iso 2859 gb2828 oc curve sampling'),
+      nav('lot_closure', '批次 / 班次综合判定闭环', 'Batch / Shift Lot Closure', '质量分析', 'Quality', 'lot batch shift closure aql msa gate release hold reject'),
       nav('oee', 'OEE 设备综合效率分析', 'OEE Analysis', 'IE 工具', 'IE Toolkit', 'oee availability performance quality'),
       nav('line_balance', '产线平衡 (LPT 山积图)', 'Line Balancing', 'IE 工具', 'IE Toolkit', 'line balance takt yamazumi lpt'),
       nav('ie_extended', '工时研究 & SMED 快速换模', 'Time Study & SMED', 'IE 工具', 'IE Toolkit', 'time study standard time upph smed changeover'),
